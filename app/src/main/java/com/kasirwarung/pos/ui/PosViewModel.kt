@@ -1,0 +1,400 @@
+package com.kasirwarung.pos.ui
+
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.kasirwarung.pos.AppConfig
+import com.kasirwarung.pos.AppContainer
+import com.kasirwarung.pos.data.db.entity.KasbonEntity
+import com.kasirwarung.pos.data.db.entity.ProductEntity
+import com.kasirwarung.pos.data.db.entity.TopSellingProduct
+import com.kasirwarung.pos.data.db.entity.TransactionWithItems
+import com.kasirwarung.pos.data.repository.CartItem
+import com.kasirwarung.pos.service.AppUpdateInfo
+import com.kasirwarung.pos.service.BluetoothPrinterDevice
+import com.kasirwarung.pos.service.UpdateCheckResult
+import com.kasirwarung.pos.service.UpdateChecker
+import com.kasirwarung.pos.util.FormatUtils
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+class PosViewModel(
+    private val container: AppContainer
+) : ViewModel() {
+
+    private val repository = container.repository
+    private val printerManager = container.thermalPrinterManager
+    private val dataTransferManager = container.dataTransferManager
+
+    private val todayBounds = FormatUtils.todayRange()
+
+    val products: StateFlow<List<ProductEntity>> = repository.observeProducts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val kasbonList: StateFlow<List<KasbonEntity>> = repository.observeAllKasbon()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val todayTransactions: StateFlow<List<TransactionWithItems>> =
+        repository.observeTodayTransactionsWithItems(todayBounds.first, todayBounds.second)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allTransactions: StateFlow<List<TransactionWithItems>> =
+        repository.observeAllTransactionsWithItems()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val topSellingToday: StateFlow<List<TopSellingProduct>> =
+        repository.observeTopSellingInRange(todayBounds.first, todayBounds.second)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val topSellingAllTime: StateFlow<List<TopSellingProduct>> =
+        repository.observeTopSellingAllTime()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // --- Cart State ---
+    private val _cartQuantities = MutableStateFlow<Map<Long, Int>>(emptyMap())
+    val cartQuantities: StateFlow<Map<Long, Int>> = _cartQuantities.asStateFlow()
+
+    val cartItems: StateFlow<List<CartItem>> = combine(products, _cartQuantities) { list, qtyMap ->
+        val productById = list.associateBy { it.id }
+        qtyMap.entries.mapNotNull { (productId, qty) ->
+            val product = productById[productId]
+            if (product != null && qty > 0) CartItem(product, qty) else null
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // --- Post-Checkout & Dialog States ---
+    private val _lastCompletedTransaction = MutableStateFlow<TransactionWithItems?>(null)
+    val lastCompletedTransaction: StateFlow<TransactionWithItems?> = _lastCompletedTransaction.asStateFlow()
+
+    // --- Printer & Settings State ---
+    private val _savedPrinter = MutableStateFlow(printerManager.getSavedPrinter())
+    val savedPrinter: StateFlow<BluetoothPrinterDevice?> = _savedPrinter.asStateFlow()
+
+    private val _isPrinting = MutableStateFlow(false)
+    val isPrinting: StateFlow<Boolean> = _isPrinting.asStateFlow()
+
+    private val _isBusy = MutableStateFlow(false)
+    val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
+
+    // --- Update Checker State ---
+    private val _availableUpdate = MutableStateFlow<AppUpdateInfo?>(null)
+    val availableUpdate: StateFlow<AppUpdateInfo?> = _availableUpdate.asStateFlow()
+
+    private val _isCheckingUpdate = MutableStateFlow(false)
+    val isCheckingUpdate: StateFlow<Boolean> = _isCheckingUpdate.asStateFlow()
+
+    // --- One-shot Snackbar Messages ---
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val messages: SharedFlow<String> = _messages.asSharedFlow()
+
+    init {
+        if (AppConfig.UPDATE_JSON_URL.isNotBlank()) {
+            checkForUpdate(silent = true)
+        }
+    }
+
+    // --- POS Cart Actions ---
+
+    fun addToCart(product: ProductEntity) {
+        _cartQuantities.update { current ->
+            val currentQty = current[product.id] ?: 0
+            current + (product.id to (currentQty + 1))
+        }
+    }
+
+    fun decrementCartItem(productId: Long) {
+        _cartQuantities.update { current ->
+            val currentQty = current[productId] ?: 0
+            if (currentQty <= 1) {
+                current - productId
+            } else {
+                current + (productId to (currentQty - 1))
+            }
+        }
+    }
+
+    fun removeFromCart(productId: Long) {
+        _cartQuantities.update { it - productId }
+    }
+
+    fun clearCart() {
+        _cartQuantities.value = emptyMap()
+    }
+
+    fun handlePosBarcodeScan(barcode: String) {
+        viewModelScope.launch {
+            val found = repository.findProductByBarcode(barcode)
+            if (found != null) {
+                addToCart(found)
+                notify("Ditambahkan: ${found.name}")
+            } else {
+                notify("Barcode $barcode belum terdaftar di Produk")
+            }
+        }
+    }
+
+    fun completeCheckout(
+        paymentMethod: String,
+        paidAmount: Long,
+        customerName: String,
+        customerPhone: String,
+        kasbonNote: String,
+        onCompleted: () -> Unit = {}
+    ) {
+        val currentItems = cartItems.value
+        if (currentItems.isEmpty()) {
+            notify("Keranjang belanja masih kosong")
+            return
+        }
+        viewModelScope.launch {
+            _isBusy.value = true
+            try {
+                val result = repository.completeCheckout(
+                    cartItems = currentItems,
+                    paymentMethod = paymentMethod,
+                    paidAmount = paidAmount,
+                    customerName = customerName,
+                    customerPhone = customerPhone,
+                    kasbonNote = kasbonNote
+                )
+                clearCart()
+                _lastCompletedTransaction.value = result
+                onCompleted()
+            } catch (e: Exception) {
+                notify("Gagal memproses transaksi: ${e.localizedMessage ?: "Error"}")
+            } finally {
+                _isBusy.value = false
+            }
+        }
+    }
+
+    fun dismissCompletedTransaction() {
+        _lastCompletedTransaction.value = null
+    }
+
+    fun openReceiptPreview(tx: TransactionWithItems) {
+        _lastCompletedTransaction.value = tx
+    }
+
+    // --- Product CRUD ---
+
+    fun saveProduct(product: ProductEntity, onSuccess: () -> Unit = {}) {
+        viewModelScope.launch {
+            try {
+                repository.saveProduct(product)
+                notify(if (product.id == 0L) "Produk ditambahkan" else "Produk diperbarui")
+                onSuccess()
+            } catch (e: Exception) {
+                notify("Gagal menyimpan produk: ${e.localizedMessage ?: "Error"}")
+            }
+        }
+    }
+
+    fun deleteProduct(product: ProductEntity) {
+        viewModelScope.launch {
+            try {
+                removeFromCart(product.id)
+                repository.deleteProduct(product)
+                notify("${product.name} dihapus")
+            } catch (e: Exception) {
+                notify("Gagal menghapus produk")
+            }
+        }
+    }
+
+    // --- Kasbon Actions ---
+
+    fun addManualKasbon(
+        customerName: String,
+        customerPhone: String,
+        amount: Long,
+        note: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            try {
+                repository.addManualKasbon(customerName, customerPhone, amount, note)
+                notify("Catatan kasbon disimpan")
+                onSuccess()
+            } catch (e: Exception) {
+                notify("Gagal menyimpan kasbon")
+            }
+        }
+    }
+
+    fun recordKasbonInstallment(kasbonId: Long, amount: Long, note: String) {
+        viewModelScope.launch {
+            try {
+                repository.recordKasbonPayment(kasbonId, amount, note)
+                notify("Cicilan ${FormatUtils.formatRupiah(amount)} tercatat")
+            } catch (e: Exception) {
+                notify("Gagal mencatat cicilan")
+            }
+        }
+    }
+
+    fun settleKasbon(kasbonId: Long) {
+        viewModelScope.launch {
+            try {
+                repository.settleKasbon(kasbonId)
+                notify("Kasbon ditandai lunas")
+            } catch (e: Exception) {
+                notify("Gagal melunasi kasbon")
+            }
+        }
+    }
+
+    fun deleteKasbon(kasbon: KasbonEntity) {
+        viewModelScope.launch {
+            try {
+                repository.deleteKasbon(kasbon)
+                notify("Catatan kasbon dihapus")
+            } catch (e: Exception) {
+                notify("Gagal menghapus kasbon")
+            }
+        }
+    }
+
+    // --- Thermal Printer Actions ---
+
+    fun getPairedBluetoothDevices(): Result<List<BluetoothPrinterDevice>> =
+        printerManager.getPairedDevices()
+
+    fun selectPrinter(device: BluetoothPrinterDevice) {
+        printerManager.savePrinter(device)
+        _savedPrinter.value = device
+        notify("Printer dipilih: ${device.name}")
+    }
+
+    fun clearPrinter() {
+        printerManager.clearSavedPrinter()
+        _savedPrinter.value = null
+        notify("Printer dihapus")
+    }
+
+    fun printTransaction(tx: TransactionWithItems) {
+        viewModelScope.launch {
+            _isPrinting.value = true
+            val result = printerManager.printReceipt(tx)
+            _isPrinting.value = false
+            result.onSuccess {
+                notify("Struk berhasil dicetak")
+            }.onFailure { err ->
+                notify(err.message ?: "Gagal mencetak struk")
+            }
+        }
+    }
+
+    fun printTestPage() {
+        viewModelScope.launch {
+            _isPrinting.value = true
+            val result = printerManager.printTestPage()
+            _isPrinting.value = false
+            result.onSuccess {
+                notify("Tes cetak berhasil dikirim ke printer")
+            }.onFailure { err ->
+                notify(err.message ?: "Tes cetak gagal")
+            }
+        }
+    }
+
+    // --- Export CSV & JSON Backup / Restore ---
+
+    fun exportTransactionsCsv(uri: Uri) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = dataTransferManager.exportTransactionsCsv(uri)
+            _isBusy.value = false
+            result.onSuccess { count ->
+                notify("Berhasil export $count transaksi ke CSV")
+            }.onFailure { err ->
+                notify("Export CSV gagal: ${err.message ?: "Error"}")
+            }
+        }
+    }
+
+    fun backupDataJson(uri: Uri) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = dataTransferManager.exportBackupJson(uri)
+            _isBusy.value = false
+            result.onSuccess { summary ->
+                notify(
+                    "Backup selesai (${summary.productCount} produk, " +
+                        "${summary.transactionCount} transaksi, ${summary.kasbonCount} kasbon)"
+                )
+            }.onFailure { err ->
+                notify("Backup gagal: ${err.message ?: "Error"}")
+            }
+        }
+    }
+
+    fun restoreDataJson(uri: Uri) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = dataTransferManager.importBackupJson(uri)
+            _isBusy.value = false
+            result.onSuccess { summary ->
+                clearCart()
+                notify(
+                    "Restore berhasil (${summary.productCount} produk, " +
+                        "${summary.transactionCount} transaksi, ${summary.kasbonCount} kasbon)"
+                )
+            }.onFailure { err ->
+                notify("Restore gagal: ${err.message ?: "File tidak valid"}")
+            }
+        }
+    }
+
+    // --- Self-Hosted Update Checker ---
+
+    fun checkForUpdate(silent: Boolean) {
+        viewModelScope.launch {
+            if (!silent) _isCheckingUpdate.value = true
+            val result = UpdateChecker.checkForUpdate()
+            if (!silent) _isCheckingUpdate.value = false
+
+            when (result) {
+                is UpdateCheckResult.UpdateAvailable -> {
+                    _availableUpdate.value = result.info
+                }
+                UpdateCheckResult.UpToDate -> {
+                    if (!silent) notify("Aplikasi sudah menggunakan versi terbaru")
+                }
+                UpdateCheckResult.NotConfigured -> {
+                    if (!silent) {
+                        notify("URL update belum diatur di AppConfig.kt (mode 100% offline)")
+                    }
+                }
+                is UpdateCheckResult.Error -> {
+                    if (!silent) notify(result.message)
+                }
+            }
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _availableUpdate.value = null
+    }
+
+    fun notify(message: String) {
+        _messages.tryEmit(message)
+    }
+
+    class Factory(private val container: AppContainer) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return PosViewModel(container) as T
+        }
+    }
+}

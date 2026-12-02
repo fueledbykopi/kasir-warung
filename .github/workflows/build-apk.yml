@@ -1,0 +1,77 @@
+name: Build Kasir Warung APK
+
+on:
+  push:
+    branches:
+      - main
+      - 'release/*'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Test & Assemble APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17 (Zulu) with Gradle cache
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: 17
+          cache: gradle
+
+      - name: Ensure Android SDK (API 35) is installed
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ ! -d "$SDK_ROOT/platforms/android-35" ] || [ ! -d "$SDK_ROOT/build-tools/35.0.0" ]; then
+            yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+            "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          else
+            echo "Android SDK API 35 already pre-installed at $SDK_ROOT"
+          fi
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Run Unit Tests
+        run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Build Signed Release APK or Fallback Debug APK
+        id: build_apk
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$SIGNING_KEY" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            echo "Signing secrets detected — building signed Release APK..."
+            KEYSTORE_PATH="$RUNNER_TEMP/release-keystore.jks"
+            echo "$SIGNING_KEY" | base64 --decode > "$KEYSTORE_PATH"
+            KEYSTORE_FILE="$KEYSTORE_PATH" ./gradlew assembleRelease --no-daemon --stacktrace
+            echo "artifact_name=kasir-warung-release-apk" >> "$GITHUB_OUTPUT"
+            echo "apk_path=app/build/outputs/apk/release/*.apk" >> "$GITHUB_OUTPUT"
+          else
+            echo "Signing secrets not configured — falling back to Debug APK..."
+            ./gradlew assembleDebug --no-daemon --stacktrace
+            echo "artifact_name=kasir-warung-debug-apk" >> "$GITHUB_OUTPUT"
+            echo "apk_path=app/build/outputs/apk/debug/*.apk" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release-keystore.jks"
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.build_apk.outputs.artifact_name }}
+          path: ${{ steps.build_apk.outputs.apk_path }}
+          if-no-files-found: error
