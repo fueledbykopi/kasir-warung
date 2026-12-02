@@ -150,7 +150,7 @@ fun ProdukScreen(
                 EmptyStateView(
                     icon = Icons.Rounded.Inventory2,
                     title = "Belum ada produk",
-                    subtitle = "Tekan tombol Tambah Produk untuk mulai mengisi stok warung Anda."
+                    subtitle = "Tekan tombol Tambah Produk untuk mulai mengisi stok toko Anda."
                 )
             } else {
                 when (layoutMode) {

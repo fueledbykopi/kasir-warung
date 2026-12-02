@@ -346,7 +346,7 @@ class PosViewModel(
         viewModelScope.launch {
             try {
                 repository.seedDemoProducts()
-                notify("8 contoh produk warung berhasil ditambahkan")
+                notify("8 contoh produk berhasil ditambahkan")
             } catch (e: Exception) {
                 notify("Gagal memuat contoh produk")
             }

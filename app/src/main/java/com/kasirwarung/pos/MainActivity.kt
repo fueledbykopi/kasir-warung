@@ -452,7 +452,7 @@ private fun KasirWarungRoot(viewModel: PosViewModel) {
             text = {
                 Column {
                     Text(
-                        text = "Versi baru aplikasi siap dipasang tanpa perlu menghapus aplikasi lama (data warung tetap aman):",
+                        text = "Versi baru aplikasi siap dipasang tanpa perlu menghapus aplikasi lama (data toko tetap aman):",
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Text(

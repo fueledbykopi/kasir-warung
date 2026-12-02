@@ -11,3 +11,5 @@
 *.jks
 *.keystore
 release-keystore.jks
+promo/*.mp4
+promo/_previews/

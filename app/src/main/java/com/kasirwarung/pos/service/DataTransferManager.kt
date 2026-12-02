@@ -272,7 +272,7 @@ class DataTransferManager(
                 root.has("kasbon")
             if (!hasAnyRecognizedTable) {
                 return@withContext Result.failure(
-                    IllegalArgumentException("Format file backup tidak valid untuk Kasir Warung.")
+                    IllegalArgumentException("Format file backup tidak valid untuk Kasir Toko.")
                 )
             }
 

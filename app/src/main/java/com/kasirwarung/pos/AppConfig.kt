@@ -1,14 +1,14 @@
 package com.kasirwarung.pos
 
 /**
- * Konfigurasi White-Label Terpusat untuk "Kasir Warung".
+ * Konfigurasi White-Label Terpusat untuk "Kasir Toko".
  *
  * Ubah konstanta di file ini untuk rebranding aplikasi bagi klien baru
  * dalam waktu kurang dari 2 menit tanpa menyentuh kode layar lain.
  */
 object AppConfig {
-    /** Nama toko/warung yang tampil di header aplikasi, struk, dan pesan tagihan WA. */
-    const val STORE_NAME: String = "Warung Berkah"
+    /** Nama toko yang tampil di header aplikasi, struk, dan pesan tagihan WA. */
+    const val STORE_NAME: String = "Toko Berkah"
 
     /** Alamat toko yang dicetak pada header struk belanja. */
     const val STORE_ADDRESS: String = "Jl. Raya Nakau No. 12, Bengkulu"

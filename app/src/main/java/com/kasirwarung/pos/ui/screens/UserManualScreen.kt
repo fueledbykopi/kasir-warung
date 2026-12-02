@@ -126,12 +126,12 @@ fun UserManualScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "Panduan Lengkap Kasir Warung",
+                        text = "Panduan Lengkap Kasir Toko",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Ikuti panduan singkat berikut untuk memaksimalkan operasional warung Anda secara 100% offline.",
+                        text = "Ikuti panduan singkat berikut untuk memaksimalkan operasional toko Anda secara 100% offline.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

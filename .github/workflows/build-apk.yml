@@ -1,4 +1,4 @@
-name: Build Kasir Warung Release APK
+name: Build Kasir Toko Release APK
 
 on:
   push:
@@ -8,15 +8,15 @@ on:
   workflow_dispatch:
     inputs:
       store_name:
-        description: 'Nama Warung (opsional untuk Paket Brand Sendiri)'
+        description: 'Nama Toko (opsional untuk Paket Brand Sendiri)'
         required: false
         default: ''
       store_address:
-        description: 'Alamat Warung (opsional)'
+        description: 'Alamat Toko (opsional)'
         required: false
         default: ''
       store_phone:
-        description: 'No. WA Warung (opsional)'
+        description: 'No. WA Toko (opsional)'
         required: false
         default: ''
       primary_color_hex:
@@ -150,11 +150,11 @@ jobs:
               -keyalg RSA \
               -keysize 2048 \
               -validity 10000 \
-              -dname "CN=Kasir Warung, OU=POS, O=CodingMom.ai, L=Bengkulu, ST=Bengkulu, C=ID"
+              -dname "CN=Kasir Toko, OU=POS, O=CodingMom.ai, L=Bengkulu, ST=Bengkulu, C=ID"
           fi
 
           ./gradlew assembleRelease --no-daemon --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/KasirWarung-release.apk
+          cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/KasirToko-release.apk
 
       - name: Clean up temporary keystore
         if: always()
@@ -163,6 +163,6 @@ jobs:
       - name: Upload Signed Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: kasir-warung-release-apk
-          path: app/build/outputs/apk/release/KasirWarung-release.apk
+          name: kasir-toko-release-apk
+          path: app/build/outputs/apk/release/KasirToko-release.apk
           if-no-files-found: error

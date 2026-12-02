@@ -549,14 +549,13 @@ fun SettingsScreen(
 
                     Button(
                         onClick = {
-                            val name = "backup_kasir_warung_${FormatUtils.formatFileTimestamp()}.json"
+                            val name = "backup_kasir_toko_${FormatUtils.formatFileTimestamp()}.json"
                             backupLauncher.launch(name)
                         },
                         enabled = !isBusy,
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Rounded.Download, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
@@ -569,13 +568,12 @@ fun SettingsScreen(
                         },
                         enabled = !isBusy,
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Rounded.Upload, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Restore Data (.json)", fontWeight = FontWeight.SemiBold)
+                        Text("Restore Backup (.json)", fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -797,7 +795,7 @@ private fun StoreProfileEditorDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Nama Toko / Warung *") },
+                    label = { Text("Nama Toko *") },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()

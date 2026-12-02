@@ -1,8 +1,8 @@
-# Kasir Warung — Offline-First Android POS Master Template
+# Kasir Toko — Offline-First Android POS Master Template
 
-Aplikasi kasir Android 100% **offline-first** yang ringan, cepat, andal dipakai jangka panjang, dan siap rebranding (white-label) untuk warung, toko kelontong, dan UMKM Indonesia. Dibangun dengan **Kotlin**, **Jetpack Compose (Material 3)**, **Room Database**, **CameraX + ML Kit**, **Export Excel (.xlsx)**, dan **ESC/POS Bluetooth Thermal 58mm & 80mm**.
+Aplikasi kasir Android 100% **offline-first** yang ringan, cepat, andal dipakai jangka panjang, dan siap rebranding (white-label) untuk toko, minimarket, warung, dan UMKM Indonesia. Dibangun dengan **Kotlin**, **Jetpack Compose (Material 3)**, **Room Database**, **CameraX + ML Kit**, **Export Excel (.xlsx)**, dan **ESC/POS Bluetooth Thermal 58mm & 80mm**.
 
-## Fitur Utama (v1.2.0)
+## Fitur Utama (v1.2.1)
 - **Kompatibel Android 10 hingga Terbaru (API 29–35)**: Release APK bertanda tangan v1/v2/v3, berukuran ringan (~6,3 MB), langsung siap dikirim via WhatsApp.
 - **Tur Cepat + Restore Data Pertama Kali**: Saat pertama kali dibuka, tampil **Tur Cepat (Quick Tour)** dengan tombol langsung **"Pulihkan Data Backup (.json)"** yang kompatibel mundur dengan seluruh file `.json` dari versi sebelumnya.
 - **Panduan Penggunaan Lengkap (User Manual)**: Tersedia di ikon `?` kanan atas & menu Pengaturan.
