@@ -13,8 +13,13 @@ android {
         applicationId = "com.kasirwarung.pos"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
+
+        ndk {
+            // Cakup 100% HP Android 7–15 (32-bit & 64-bit ARM) dan perkecil ukuran APK
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+        }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -34,6 +39,8 @@ android {
                     ?: project.findProperty("KEY_ALIAS")?.toString()
                 keyPassword = System.getenv("KEY_PASSWORD")
                     ?: project.findProperty("KEY_PASSWORD")?.toString()
+                enableV1Signing = true
+                enableV2Signing = true
             }
         }
     }
@@ -53,7 +60,6 @@ android {
             )
         }
         debug {
-            applicationIdSuffix = ".debug"
             isDebuggable = true
         }
     }
@@ -81,6 +87,10 @@ android {
     }
 
     packaging {
+        jniLibs {
+            // Kompatibilitas penuh Android 7–9 untuk native lib ML Kit (libbarhopper_v3.so)
+            useLegacyPackaging = true
+        }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }

@@ -11,11 +11,15 @@ import com.kasirwarung.pos.data.db.entity.ProductEntity
 import com.kasirwarung.pos.data.db.entity.TopSellingProduct
 import com.kasirwarung.pos.data.db.entity.TransactionWithItems
 import com.kasirwarung.pos.data.repository.CartItem
+import com.kasirwarung.pos.service.AppThemeStyle
 import com.kasirwarung.pos.service.AppUpdateInfo
 import com.kasirwarung.pos.service.BluetoothPrinterDevice
+import com.kasirwarung.pos.service.PrinterConfig
+import com.kasirwarung.pos.service.StoreProfile
 import com.kasirwarung.pos.service.UpdateCheckResult
 import com.kasirwarung.pos.service.UpdateChecker
 import com.kasirwarung.pos.util.FormatUtils
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -24,10 +28,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class PosViewModel(
     private val container: AppContainer
 ) : ViewModel() {
@@ -35,8 +41,10 @@ class PosViewModel(
     private val repository = container.repository
     private val printerManager = container.thermalPrinterManager
     private val dataTransferManager = container.dataTransferManager
+    private val storeSettings = container.storeSettingsManager
 
-    private val todayBounds = FormatUtils.todayRange()
+    // Reaktif terhadap pergantian hari agar laporan "Hari Ini" tetap akurat melewati tengah malam
+    private val _todayBounds = MutableStateFlow(FormatUtils.todayRange())
 
     val products: StateFlow<List<ProductEntity>> = repository.observeProducts()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -44,21 +52,35 @@ class PosViewModel(
     val kasbonList: StateFlow<List<KasbonEntity>> = repository.observeAllKasbon()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val todayTransactions: StateFlow<List<TransactionWithItems>> =
-        repository.observeTodayTransactionsWithItems(todayBounds.first, todayBounds.second)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val todayTransactions: StateFlow<List<TransactionWithItems>> = _todayBounds
+        .flatMapLatest { (start, end) ->
+            repository.observeTodayTransactionsWithItems(start, end)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val allTransactions: StateFlow<List<TransactionWithItems>> =
         repository.observeAllTransactionsWithItems()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val topSellingToday: StateFlow<List<TopSellingProduct>> =
-        repository.observeTopSellingInRange(todayBounds.first, todayBounds.second)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val topSellingToday: StateFlow<List<TopSellingProduct>> = _todayBounds
+        .flatMapLatest { (start, end) ->
+            repository.observeTopSellingInRange(start, end)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val topSellingAllTime: StateFlow<List<TopSellingProduct>> =
         repository.observeTopSellingAllTime()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // --- Store Identity, Theme & Quick Tour State ---
+    private val _storeProfile = MutableStateFlow(storeSettings.getStoreProfile())
+    val storeProfile: StateFlow<StoreProfile> = _storeProfile.asStateFlow()
+
+    private val _themeStyle = MutableStateFlow(storeSettings.getThemeStyle())
+    val themeStyle: StateFlow<AppThemeStyle> = _themeStyle.asStateFlow()
+
+    private val _showQuickTour = MutableStateFlow(!storeSettings.isQuickTourCompleted())
+    val showQuickTour: StateFlow<Boolean> = _showQuickTour.asStateFlow()
 
     // --- Cart State ---
     private val _cartQuantities = MutableStateFlow<Map<Long, Int>>(emptyMap())
@@ -79,6 +101,9 @@ class PosViewModel(
     // --- Printer & Settings State ---
     private val _savedPrinter = MutableStateFlow(printerManager.getSavedPrinter())
     val savedPrinter: StateFlow<BluetoothPrinterDevice?> = _savedPrinter.asStateFlow()
+
+    private val _printerConfig = MutableStateFlow(printerManager.getPrinterConfig())
+    val printerConfig: StateFlow<PrinterConfig> = _printerConfig.asStateFlow()
 
     private val _isPrinting = MutableStateFlow(false)
     val isPrinting: StateFlow<Boolean> = _isPrinting.asStateFlow()
@@ -101,6 +126,40 @@ class PosViewModel(
         if (AppConfig.UPDATE_JSON_URL.isNotBlank()) {
             checkForUpdate(silent = true)
         }
+    }
+
+    fun refreshTodayDate() {
+        val fresh = FormatUtils.todayRange()
+        if (_todayBounds.value != fresh) {
+            _todayBounds.value = fresh
+        }
+    }
+
+    // --- Quick Tour, Store Profile & Theme ---
+
+    fun finishQuickTour() {
+        storeSettings.setQuickTourCompleted(true)
+        _showQuickTour.value = false
+    }
+
+    fun replayQuickTour() {
+        _showQuickTour.value = true
+    }
+
+    fun updateStoreProfile(profile: StoreProfile) {
+        storeSettings.saveStoreProfile(profile)
+        _storeProfile.value = storeSettings.getStoreProfile()
+        notify("Identitas toko diperbarui")
+    }
+
+    fun resetStoreProfile() {
+        _storeProfile.value = storeSettings.resetStoreProfile()
+        notify("Identitas toko dikembalikan ke bawaan")
+    }
+
+    fun setThemeStyle(style: AppThemeStyle) {
+        storeSettings.saveThemeStyle(style)
+        _themeStyle.value = style
     }
 
     // --- POS Cart Actions ---
@@ -156,6 +215,7 @@ class PosViewModel(
             notify("Keranjang belanja masih kosong")
             return
         }
+        refreshTodayDate()
         viewModelScope.launch {
             _isBusy.value = true
             try {
@@ -208,6 +268,17 @@ class PosViewModel(
                 notify("${product.name} dihapus")
             } catch (e: Exception) {
                 notify("Gagal menghapus produk")
+            }
+        }
+    }
+
+    fun loadDemoProducts() {
+        viewModelScope.launch {
+            try {
+                repository.seedDemoProducts()
+                notify("8 contoh produk warung berhasil ditambahkan")
+            } catch (e: Exception) {
+                notify("Gagal memuat contoh produk")
             }
         }
     }
@@ -282,10 +353,15 @@ class PosViewModel(
         notify("Printer dihapus")
     }
 
+    fun updatePrinterConfig(config: PrinterConfig) {
+        printerManager.savePrinterConfig(config)
+        _printerConfig.value = config
+    }
+
     fun printTransaction(tx: TransactionWithItems) {
         viewModelScope.launch {
             _isPrinting.value = true
-            val result = printerManager.printReceipt(tx)
+            val result = printerManager.printReceipt(tx, _storeProfile.value)
             _isPrinting.value = false
             result.onSuccess {
                 notify("Struk berhasil dicetak")
@@ -298,7 +374,7 @@ class PosViewModel(
     fun printTestPage() {
         viewModelScope.launch {
             _isPrinting.value = true
-            val result = printerManager.printTestPage()
+            val result = printerManager.printTestPage(_storeProfile.value)
             _isPrinting.value = false
             result.onSuccess {
                 notify("Tes cetak berhasil dikirim ke printer")
@@ -326,7 +402,7 @@ class PosViewModel(
     fun backupDataJson(uri: Uri) {
         viewModelScope.launch {
             _isBusy.value = true
-            val result = dataTransferManager.exportBackupJson(uri)
+            val result = dataTransferManager.exportBackupJson(uri, _storeProfile.value)
             _isBusy.value = false
             result.onSuccess { summary ->
                 notify(

@@ -6,6 +6,11 @@
 # Keep AppConfig white-label constants
 -keep class com.kasirwarung.pos.AppConfig { *; }
 
+# Keep Android Bluetooth reflection fallback (createRfcommSocket)
+-keepclassmembers class android.bluetooth.BluetoothDevice {
+    public android.bluetooth.BluetoothSocket createRfcommSocket(int);
+}
+
 # CameraX & ML Kit Barcode Scanning
 -keep class com.google.mlkit.vision.barcode.** { *; }
 -dontwarn com.google.errorprone.annotations.**

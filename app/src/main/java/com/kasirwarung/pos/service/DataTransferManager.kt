@@ -76,7 +76,10 @@ class DataTransferManager(
         }
     }
 
-    suspend fun exportBackupJson(uri: Uri): Result<RestoreSummary> = withContext(Dispatchers.IO) {
+    suspend fun exportBackupJson(
+        uri: Uri,
+        storeProfile: StoreProfile = StoreProfile()
+    ): Result<RestoreSummary> = withContext(Dispatchers.IO) {
         try {
             val products = database.productDao().getAllOnce()
             val transactions = database.transactionDao().getAllOnce()
@@ -87,7 +90,10 @@ class DataTransferManager(
             val root = JSONObject().apply {
                 put("backupVersion", BACKUP_SCHEMA_VERSION)
                 put("appVersionCode", BuildConfig.VERSION_CODE)
-                put("storeName", AppConfig.STORE_NAME)
+                put("storeName", storeProfile.name)
+                put("storeAddress", storeProfile.address)
+                put("storePhone", storeProfile.phone)
+                put("receiptFooter", storeProfile.receiptFooter)
                 put("exportedAt", System.currentTimeMillis())
 
                 put(

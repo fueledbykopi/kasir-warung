@@ -3,7 +3,6 @@ package com.kasirwarung.pos.ui.screens
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,9 +47,11 @@ import androidx.compose.ui.unit.dp
 import com.kasirwarung.pos.data.db.entity.PaymentMethod
 import com.kasirwarung.pos.data.db.entity.TopSellingProduct
 import com.kasirwarung.pos.data.db.entity.TransactionWithItems
+import com.kasirwarung.pos.service.AppThemeStyle
 import com.kasirwarung.pos.ui.components.SegmentedToggle
 import com.kasirwarung.pos.ui.components.SoftCard
 import com.kasirwarung.pos.ui.theme.BrandColors
+import com.kasirwarung.pos.ui.theme.LocalAppThemeStyle
 import com.kasirwarung.pos.util.FormatUtils
 
 @Composable
@@ -63,7 +64,7 @@ fun LaporanScreen(
     onExportCsv: (Uri) -> Unit,
     onOpenTransactionReceipt: (TransactionWithItems) -> Unit
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalAppThemeStyle.current == AppThemeStyle.IOS_DARK
     val profitColor = if (isDark) BrandColors.SuccessDark else BrandColors.Success
 
     var topRangeIndex by rememberSaveable { mutableIntStateOf(0) } // 0 = Hari Ini, 1 = Semua Waktu

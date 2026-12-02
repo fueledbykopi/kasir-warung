@@ -1,4 +1,4 @@
-name: Build Kasir Warung APK
+name: Build Kasir Warung Release APK
 
 on:
   push:
@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   build:
-    name: Test & Assemble APK
+    name: Test & Build Signed Release APK
     runs-on: ubuntu-latest
 
     steps:
@@ -43,35 +43,45 @@ jobs:
       - name: Run Unit Tests
         run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
 
-      - name: Build Signed Release APK or Fallback Debug APK
-        id: build_apk
+      - name: Build Signed Release APK
         env:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
+          KEYSTORE_PATH="$RUNNER_TEMP/release-keystore.jks"
           if [ -n "$SIGNING_KEY" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
-            echo "Signing secrets detected — building signed Release APK..."
-            KEYSTORE_PATH="$RUNNER_TEMP/release-keystore.jks"
+            echo "Using repository Release signing secrets..."
             echo "$SIGNING_KEY" | base64 --decode > "$KEYSTORE_PATH"
-            KEYSTORE_FILE="$KEYSTORE_PATH" ./gradlew assembleRelease --no-daemon --stacktrace
-            echo "artifact_name=kasir-warung-release-apk" >> "$GITHUB_OUTPUT"
-            echo "apk_path=app/build/outputs/apk/release/*.apk" >> "$GITHUB_OUTPUT"
+            export KEYSTORE_FILE="$KEYSTORE_PATH"
           else
-            echo "Signing secrets not configured — falling back to Debug APK..."
-            ./gradlew assembleDebug --no-daemon --stacktrace
-            echo "artifact_name=kasir-warung-debug-apk" >> "$GITHUB_OUTPUT"
-            echo "apk_path=app/build/outputs/apk/debug/*.apk" >> "$GITHUB_OUTPUT"
+            echo "Signing secrets not set — generating signed Release keystore so APK installs cleanly on Android 7–15..."
+            export KEYSTORE_FILE="$KEYSTORE_PATH"
+            export KEY_ALIAS="kasirwarung"
+            export KEY_PASSWORD="KasirWarungRelease2026!"
+            export KEYSTORE_PASSWORD="KasirWarungRelease2026!"
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE_PATH" \
+              -storepass "$KEYSTORE_PASSWORD" \
+              -alias "$KEY_ALIAS" \
+              -keypass "$KEY_PASSWORD" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Kasir Warung, OU=POS, O=VibeCodingMom, L=Bengkulu, ST=Bengkulu, C=ID"
           fi
+
+          ./gradlew assembleRelease --no-daemon --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/KasirWarung-release.apk
 
       - name: Clean up temporary keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/release-keystore.jks"
 
-      - name: Upload APK Artifact
+      - name: Upload Signed Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ steps.build_apk.outputs.artifact_name }}
-          path: ${{ steps.build_apk.outputs.apk_path }}
+          name: kasir-warung-release-apk
+          path: app/build/outputs/apk/release/KasirWarung-release.apk
           if-no-files-found: error

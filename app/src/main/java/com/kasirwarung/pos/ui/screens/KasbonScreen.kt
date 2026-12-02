@@ -2,7 +2,6 @@ package com.kasirwarung.pos.ui.screens
 
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,14 +58,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.kasirwarung.pos.data.db.entity.KasbonEntity
+import com.kasirwarung.pos.service.AppThemeStyle
 import com.kasirwarung.pos.ui.components.EmptyStateView
 import com.kasirwarung.pos.ui.components.SegmentedToggle
 import com.kasirwarung.pos.ui.components.SoftCard
 import com.kasirwarung.pos.ui.theme.BrandColors
+import com.kasirwarung.pos.ui.theme.LocalAppThemeStyle
 import com.kasirwarung.pos.util.FormatUtils
 
 @Composable
 fun KasbonScreen(
+    storeName: String,
     kasbonList: List<KasbonEntity>,
     onAddManualKasbon: (String, String, Long, String, () -> Unit) -> Unit,
     onRecordInstallment: (Long, Long, String) -> Unit,
@@ -151,7 +153,8 @@ fun KasbonScreen(
                                 val waUrl = FormatUtils.buildKasbonWhatsAppUrl(
                                     customerName = kasbon.customerName,
                                     customerPhone = kasbon.customerPhone,
-                                    remainingDebt = kasbon.remainingDebt
+                                    remainingDebt = kasbon.remainingDebt,
+                                    storeName = storeName
                                 )
                                 try {
                                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(waUrl))
@@ -266,7 +269,7 @@ private fun KasbonCard(
     onLunas: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalAppThemeStyle.current == AppThemeStyle.IOS_DARK
     val statusBg = if (kasbon.isSettled) {
         if (isDark) BrandColors.SuccessContainerDark else BrandColors.SuccessContainerLight
     } else {
@@ -511,6 +514,7 @@ private fun AddManualKasbonSheet(
     onSave: (String, String, Long, String) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val isDark = LocalAppThemeStyle.current == AppThemeStyle.IOS_DARK
     var customerName by rememberSaveable { mutableStateOf("") }
     var customerPhone by rememberSaveable { mutableStateOf("") }
     var amountText by rememberSaveable { mutableStateOf("") }
@@ -522,7 +526,7 @@ private fun AddManualKasbonSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = if (isDark) Color(0xFF1C1C1E) else Color.White,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     ) {
         Column(

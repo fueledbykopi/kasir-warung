@@ -1,6 +1,5 @@
 package com.kasirwarung.pos.ui.screens
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,11 +55,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kasirwarung.pos.data.db.entity.ProductEntity
+import com.kasirwarung.pos.service.AppThemeStyle
 import com.kasirwarung.pos.ui.components.BarcodeScannerDialog
 import com.kasirwarung.pos.ui.components.CleanSearchBar
 import com.kasirwarung.pos.ui.components.EmptyStateView
 import com.kasirwarung.pos.ui.components.SoftCard
 import com.kasirwarung.pos.ui.theme.BrandColors
+import com.kasirwarung.pos.ui.theme.LocalAppThemeStyle
 import com.kasirwarung.pos.util.FormatUtils
 
 private val DEFAULT_CATEGORIES = listOf("Sembako", "Makanan", "Minuman", "Kebutuhan", "Rokok", "Lainnya")
@@ -186,7 +187,7 @@ private fun InventoryProductCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalAppThemeStyle.current == AppThemeStyle.IOS_DARK
     val profitColor = if (isDark) BrandColors.SuccessDark else BrandColors.Success
     val lowStockColor = when {
         product.stock <= 0 -> if (isDark) BrandColors.DangerDark else BrandColors.Danger
@@ -289,12 +290,13 @@ private fun InventoryProductCard(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ProductEditorBottomSheet(
+fun ProductEditorBottomSheet(
     initial: ProductEntity?,
     onDismiss: () -> Unit,
     onSave: (ProductEntity) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val isDark = LocalAppThemeStyle.current == AppThemeStyle.IOS_DARK
 
     var name by rememberSaveable(initial?.id) { mutableStateOf(initial?.name.orEmpty()) }
     var barcode by rememberSaveable(initial?.id) { mutableStateOf(initial?.barcode.orEmpty()) }
@@ -318,7 +320,7 @@ private fun ProductEditorBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = if (isDark) Color(0xFF1C1C1E) else Color.White,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     ) {
         Column(

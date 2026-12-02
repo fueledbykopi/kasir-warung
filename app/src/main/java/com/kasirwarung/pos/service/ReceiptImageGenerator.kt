@@ -28,10 +28,14 @@ object ReceiptImageGenerator {
     private const val PADDING_X = 44f
     private const val CONTENT_WIDTH = WIDTH_PX - (PADDING_X * 2)
 
-    suspend fun generateAndShare(context: Context, data: TransactionWithItems): Result<Unit> {
+    suspend fun generateAndShare(
+        context: Context,
+        data: TransactionWithItems,
+        store: StoreProfile = StoreProfile()
+    ): Result<Unit> {
         return try {
             val file = withContext(Dispatchers.IO) {
-                renderReceiptToPngFile(context, data)
+                renderReceiptToPngFile(context, data, store)
             }
             val uri = FileProvider.getUriForFile(
                 context,
@@ -43,7 +47,7 @@ object ReceiptImageGenerator {
                 putExtra(Intent.EXTRA_STREAM, uri)
                 putExtra(
                     Intent.EXTRA_TEXT,
-                    "Struk belanja dari ${AppConfig.STORE_NAME} (${data.transaction.receiptNumber})"
+                    "Struk belanja dari ${store.name} (${data.transaction.receiptNumber})"
                 )
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
@@ -57,7 +61,11 @@ object ReceiptImageGenerator {
         }
     }
 
-    private fun renderReceiptToPngFile(context: Context, data: TransactionWithItems): File {
+    private fun renderReceiptToPngFile(
+        context: Context,
+        data: TransactionWithItems,
+        store: StoreProfile
+    ): File {
         val tx = data.transaction
 
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -117,14 +125,14 @@ object ReceiptImageGenerator {
             style = Paint.Style.FILL
         }
 
-        val addressLines = wrapText(AppConfig.STORE_ADDRESS, subtitlePaint, CONTENT_WIDTH)
-        val footerLines = wrapText(AppConfig.RECEIPT_FOOTER, subtitlePaint, CONTENT_WIDTH)
+        val addressLines = wrapText(store.address, subtitlePaint, CONTENT_WIDTH)
+        val footerLines = wrapText(store.receiptFooter, subtitlePaint, CONTENT_WIDTH)
 
         // Hitung tinggi dinamis
         var height = 72f // top accent + padding
         height += 42f // store name
-        height += addressLines.size * 28f
-        if (AppConfig.STORE_PHONE.isNotBlank()) height += 28f
+        if (store.address.isNotBlank()) height += addressLines.size * 28f
+        if (store.phone.isNotBlank()) height += 28f
         height += 32f // divider
         height += 30f * (if (tx.customerName.isNotBlank()) 3 else 2) // meta lines
         height += 32f // divider
@@ -152,14 +160,16 @@ object ReceiptImageGenerator {
             val centerX = WIDTH_PX / 2f
 
             // Store header
-            canvas.drawText(AppConfig.STORE_NAME, centerX, y, titlePaint)
+            canvas.drawText(store.name, centerX, y, titlePaint)
             y += 34f
-            addressLines.forEach { line ->
-                canvas.drawText(line, centerX, y, subtitlePaint)
-                y += 28f
+            if (store.address.isNotBlank()) {
+                addressLines.forEach { line ->
+                    canvas.drawText(line, centerX, y, subtitlePaint)
+                    y += 28f
+                }
             }
-            if (AppConfig.STORE_PHONE.isNotBlank()) {
-                canvas.drawText("Telp: ${AppConfig.STORE_PHONE}", centerX, y, subtitlePaint)
+            if (store.phone.isNotBlank()) {
+                canvas.drawText("Telp: ${store.phone}", centerX, y, subtitlePaint)
                 y += 28f
             }
 

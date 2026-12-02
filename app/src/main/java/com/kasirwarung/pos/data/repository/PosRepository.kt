@@ -1,6 +1,5 @@
 package com.kasirwarung.pos.data.repository
 
-import android.content.SharedPreferences
 import androidx.room.withTransaction
 import com.kasirwarung.pos.data.db.KasirDatabase
 import com.kasirwarung.pos.data.db.entity.KasbonEntity
@@ -56,101 +55,94 @@ class PosRepository(
     }
 
     /**
-     * Auto-seed 8 produk warung Indonesia realistis pada peluncuran pertama
-     * agar aplikasi langsung siap untuk live demo tanpa input manual.
+     * Memuat 8 contoh produk warung Indonesia secara opsional (dipanggil atas permintaan pengguna).
+     * Pada peluncuran pertama, menu Kasir tetap bersih agar pemilik toko bisa menambahkan produk pertamanya.
      */
-    suspend fun seedDemoProductsIfNeeded(prefs: SharedPreferences) {
-        val alreadySeeded = prefs.getBoolean(KEY_DEMO_SEEDED, false)
-        if (alreadySeeded) return
-
-        val existingCount = productDao.count()
-        if (existingCount == 0) {
-            val now = System.currentTimeMillis()
-            val demoProducts = listOf(
-                ProductEntity(
-                    name = "Indomie Goreng",
-                    barcode = "8998866200578",
-                    category = "Makanan",
-                    capitalPrice = 2800L,
-                    sellingPrice = 3500L,
-                    stock = 48,
-                    createdAt = now,
-                    updatedAt = now
-                ),
-                ProductEntity(
-                    name = "Aqua 600ml",
-                    barcode = "8886008101053",
-                    category = "Minuman",
-                    capitalPrice = 2500L,
-                    sellingPrice = 4000L,
-                    stock = 36,
-                    createdAt = now,
-                    updatedAt = now
-                ),
-                ProductEntity(
-                    name = "Kopi Kapal Api Sachet",
-                    barcode = "8991002101128",
-                    category = "Minuman",
-                    capitalPrice = 1200L,
-                    sellingPrice = 2000L,
-                    stock = 60,
-                    createdAt = now,
-                    updatedAt = now
-                ),
-                ProductEntity(
-                    name = "Teh Pucuk",
-                    barcode = "8996001600269",
-                    category = "Minuman",
-                    capitalPrice = 3000L,
-                    sellingPrice = 4500L,
-                    stock = 24,
-                    createdAt = now,
-                    updatedAt = now
-                ),
-                ProductEntity(
-                    name = "Beras 1kg",
-                    barcode = "8990000001001",
-                    category = "Sembako",
-                    capitalPrice = 13500L,
-                    sellingPrice = 15500L,
-                    stock = 20,
-                    createdAt = now,
-                    updatedAt = now
-                ),
-                ProductEntity(
-                    name = "Telur 1 Butir",
-                    barcode = "8990000001002",
-                    category = "Sembako",
-                    capitalPrice = 1800L,
-                    sellingPrice = 2500L,
-                    stock = 90,
-                    createdAt = now,
-                    updatedAt = now
-                ),
-                ProductEntity(
-                    name = "Gula Pasir 1kg",
-                    barcode = "8990000001003",
-                    category = "Sembako",
-                    capitalPrice = 16000L,
-                    sellingPrice = 18000L,
-                    stock = 15,
-                    createdAt = now,
-                    updatedAt = now
-                ),
-                ProductEntity(
-                    name = "Sabun Lifebuoy",
-                    barcode = "8999999002015",
-                    category = "Kebutuhan",
-                    capitalPrice = 3500L,
-                    sellingPrice = 5000L,
-                    stock = 18,
-                    createdAt = now,
-                    updatedAt = now
-                )
+    suspend fun seedDemoProducts() {
+        val now = System.currentTimeMillis()
+        val demoProducts = listOf(
+            ProductEntity(
+                name = "Indomie Goreng",
+                barcode = "8998866200578",
+                category = "Makanan",
+                capitalPrice = 2800L,
+                sellingPrice = 3500L,
+                stock = 48,
+                createdAt = now,
+                updatedAt = now
+            ),
+            ProductEntity(
+                name = "Aqua 600ml",
+                barcode = "8886008101053",
+                category = "Minuman",
+                capitalPrice = 2500L,
+                sellingPrice = 4000L,
+                stock = 36,
+                createdAt = now,
+                updatedAt = now
+            ),
+            ProductEntity(
+                name = "Kopi Kapal Api Sachet",
+                barcode = "8991002101128",
+                category = "Minuman",
+                capitalPrice = 1200L,
+                sellingPrice = 2000L,
+                stock = 60,
+                createdAt = now,
+                updatedAt = now
+            ),
+            ProductEntity(
+                name = "Teh Pucuk",
+                barcode = "8996001600269",
+                category = "Minuman",
+                capitalPrice = 3000L,
+                sellingPrice = 4500L,
+                stock = 24,
+                createdAt = now,
+                updatedAt = now
+            ),
+            ProductEntity(
+                name = "Beras 1kg",
+                barcode = "8990000001001",
+                category = "Sembako",
+                capitalPrice = 13500L,
+                sellingPrice = 15500L,
+                stock = 20,
+                createdAt = now,
+                updatedAt = now
+            ),
+            ProductEntity(
+                name = "Telur 1 Butir",
+                barcode = "8990000001002",
+                category = "Sembako",
+                capitalPrice = 1800L,
+                sellingPrice = 2500L,
+                stock = 90,
+                createdAt = now,
+                updatedAt = now
+            ),
+            ProductEntity(
+                name = "Gula Pasir 1kg",
+                barcode = "8990000001003",
+                category = "Sembako",
+                capitalPrice = 16000L,
+                sellingPrice = 18000L,
+                stock = 15,
+                createdAt = now,
+                updatedAt = now
+            ),
+            ProductEntity(
+                name = "Sabun Lifebuoy",
+                barcode = "8999999002015",
+                category = "Kebutuhan",
+                capitalPrice = 3500L,
+                sellingPrice = 5000L,
+                stock = 18,
+                createdAt = now,
+                updatedAt = now
             )
-            productDao.insertAll(demoProducts)
-        }
-        prefs.edit().putBoolean(KEY_DEMO_SEEDED, true).apply()
+        )
+        productDao.insertAll(demoProducts)
     }
 
     // --- Checkout & Transactions ---
@@ -336,9 +328,5 @@ class PosRepository(
     private fun generateReceiptNumber(timestamp: Long): String {
         val sdf = SimpleDateFormat("yyMMdd-HHmmss", Locale.US)
         return "KW-${sdf.format(Date(timestamp))}"
-    }
-
-    companion object {
-        private const val KEY_DEMO_SEEDED = "demo_products_seeded_v1"
     }
 }
