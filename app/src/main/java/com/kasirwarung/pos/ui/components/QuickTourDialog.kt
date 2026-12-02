@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.PointOfSale
 import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +54,7 @@ private data class TourSlide(
 @Composable
 fun QuickTourDialog(
     storeName: String,
+    onRequestRestoreBackup: () -> Unit,
     onFinish: () -> Unit
 ) {
     val slides = listOf(
@@ -60,35 +62,35 @@ fun QuickTourDialog(
             icon = Icons.Rounded.Storefront,
             badge = "1 dari 5",
             title = "Selamat Datang di $storeName",
-            description = "Aplikasi kasir 100% offline, cepat, dan tanpa biaya bulanan. Anda dapat mengubah nama toko & gaya tema (iOS Light, Frosted Blur, Liquid Glass) kapan saja di Pengaturan.",
+            description = "Aplikasi kasir 100% offline, cepat, dan andal dipakai jangka panjang tanpa biaya bulanan. Jika Anda sudah punya file backup .json dari versi atau HP sebelumnya, Anda bisa langsung memulihkannya sekarang.",
             accent = Color(0xFF007AFF)
         ),
         TourSlide(
             icon = Icons.Rounded.Inventory2,
             badge = "2 dari 5",
-            title = "Tambahkan Produk Pertama",
-            description = "Mulai dengan menekan tombol \"Tambah Produk Pertama\" di layar Kasir atau tab Produk. Isi nama barang, harga modal, harga jual, stok, dan scan barcode kemasan.",
+            title = "Tambahkan Produk & Pilih Tampilan",
+            description = "Tekan \"Tambah Produk Pertama\" di Kasir atau tab Produk. Di tab Produk tersedia 3 pilihan tampilan (Daftar, Grid, Ringkas) agar mudah mengelola puluhan hingga ratusan barang.",
             accent = Color(0xFF5856D6)
         ),
         TourSlide(
             icon = Icons.Rounded.PointOfSale,
             badge = "3 dari 5",
-            title = "Kasir Cepat & Batal Mudah",
-            description = "Ketuk produk untuk masuk keranjang. Salah pilih? Tekan tombol Batal langsung pada kartu produk. Saat bayar, pakai tombol cepat Uang Pas, 10rb–100rb untuk hitung kembalian otomatis.",
+            title = "Kasir Cepat, Cek Stok & Batal Mudah",
+            description = "Ketuk produk untuk masuk keranjang (atau tekan Batal jika salah pilih). Jika stok habis/kurang, aplikasi langsung memberi tahu dan menawarkan tambah stok dalam 1 ketukan.",
             accent = Color(0xFF248A3D)
         ),
         TourSlide(
             icon = Icons.Rounded.MenuBook,
             badge = "4 dari 5",
-            title = "Buku Kasbon & Tagih WA",
-            description = "Catat belanja hutang langsung dari Kasir atau tab Kasbon. Terima pembayaran cicilan, tandai lunas, dan kirim pengingat sopan ke pelanggan lewat WhatsApp dalam 1 ketukan.",
+            title = "Buku Kasbon & Tagih WhatsApp",
+            description = "Catat belanja hutang langsung dari Kasir atau tab Kasbon. Terima pembayaran cicilan, tandai lunas, dan kirim pengingat sopan ke pelanggan lewat WhatsApp.",
             accent = Color(0xFFFF9500)
         ),
         TourSlide(
             icon = Icons.Rounded.BarChart,
             badge = "5 dari 5",
-            title = "Printer Thermal, Laporan & Backup",
-            description = "Mendukung printer Bluetooth 58mm & 80mm populer (RPP02N, Eppos, Panda, Xprinter, ZJiang, Goojprt, Blueprint), kirim struk PNG ke WA, export Excel (.csv), dan backup mandiri (.json).",
+            title = "Printer Thermal, Excel (.xlsx) & Backup",
+            description = "Mendukung printer Bluetooth 58mm & 80mm populer, kirim struk gambar ke WA, export laporan langsung ke Excel (.xlsx) & CSV, serta backup mandiri (.json).",
             accent = Color(0xFF32ADE6)
         )
     )
@@ -141,24 +143,24 @@ fun QuickTourDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 Surface(
                     shape = RoundedCornerShape(24.dp),
                     color = current.accent.copy(alpha = 0.14f),
-                    modifier = Modifier.size(84.dp)
+                    modifier = Modifier.size(80.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = current.icon,
                             contentDescription = null,
                             tint = current.accent,
-                            modifier = Modifier.size(42.dp)
+                            modifier = Modifier.size(40.dp)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(18.dp))
 
                 Text(
                     text = current.title,
@@ -176,9 +178,30 @@ fun QuickTourDialog(
                     textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(24.dp))
+                if (step == 0) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    OutlinedButton(
+                        onClick = onRequestRestoreBackup,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Upload,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Pulihkan Data Backup (.json)",
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
 
-                // Page Indicator Dots
+                Spacer(modifier = Modifier.height(20.dp))
+
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -197,7 +220,7 @@ fun QuickTourDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(20.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),

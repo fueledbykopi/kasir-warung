@@ -654,7 +654,7 @@ fun SettingsScreen(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "dibuat dengan cinta vibecodingmom.ai",
+                        text = "Dibuat dengan cinta oleh CodingMom.ai",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center

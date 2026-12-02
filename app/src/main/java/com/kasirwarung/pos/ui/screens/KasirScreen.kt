@@ -38,6 +38,9 @@ import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.ShoppingCart
+import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -80,6 +83,7 @@ import com.kasirwarung.pos.data.db.entity.ProductEntity
 import com.kasirwarung.pos.data.db.entity.TransactionWithItems
 import com.kasirwarung.pos.data.repository.CartItem
 import com.kasirwarung.pos.service.AppThemeStyle
+import com.kasirwarung.pos.ui.StockShortagePrompt
 import com.kasirwarung.pos.ui.components.BarcodeScannerDialog
 import com.kasirwarung.pos.ui.components.CleanSearchBar
 import com.kasirwarung.pos.ui.components.EmptyStateView
@@ -102,6 +106,7 @@ fun KasirScreen(
     onClearCart: () -> Unit,
     onBarcodeScanned: (String) -> Unit,
     onAddFirstProduct: () -> Unit,
+    onRequestRestoreBackup: () -> Unit,
     onLoadDemoProducts: () -> Unit,
     onCheckout: (
         paymentMethod: String,
@@ -196,6 +201,21 @@ fun KasirScreen(
                             text = "Tambah Produk Pertama",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onRequestRestoreBackup,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                    ) {
+                        Icon(Icons.Rounded.Upload, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Restore Data Backup (.json)",
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
 
@@ -523,7 +543,7 @@ private fun PosProductCard(
         )
 
         Text(
-            text = "Stok: ${product.stock}",
+            text = if (product.stock <= 0) "Stok Habis" else "Stok: ${product.stock}",
             style = MaterialTheme.typography.bodySmall,
             color = stockColor,
             fontWeight = if (product.stock <= 5) FontWeight.SemiBold else FontWeight.Normal
@@ -1037,6 +1057,104 @@ fun CheckoutSuccessDialog(
             }
         }
     }
+}
+
+/**
+ * Dialog peringatan saat stok barang habis atau jumlah transaksi melebihi stok tersedia,
+ * sekaligus menawarkan penambahan stok langsung dalam 1 ketukan.
+ */
+@Composable
+fun StockShortageDialog(
+    prompt: StockShortagePrompt,
+    onDismiss: () -> Unit,
+    onConfirmAddStock: (addedQuantity: Int) -> Unit
+) {
+    val product = prompt.product
+    val neededMin = if (prompt.addOneToCartAfterRestock) {
+        ((prompt.currentCartQty + 1) - product.stock).coerceAtLeast(1)
+    } else {
+        (prompt.currentCartQty - product.stock).coerceAtLeast(1)
+    }
+    var addQtyText by rememberSaveable(product.id, prompt.currentCartQty) {
+        mutableStateOf(maxOf(neededMin, 10).toString())
+    }
+    val addQty = addQtyText.filter { it.isDigit() }.toIntOrNull() ?: 0
+    val isDark = LocalAppThemeStyle.current == AppThemeStyle.IOS_DARK
+    val warnColor = if (isDark) BrandColors.WarningDark else BrandColors.Warning
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                imageVector = Icons.Rounded.Warning,
+                contentDescription = null,
+                tint = warnColor,
+                modifier = Modifier.size(34.dp)
+            )
+        },
+        title = {
+            Text(
+                text = if (product.stock <= 0) "Stok Habis!" else "Stok Tidak Mencukupi",
+                textAlign = TextAlign.Center
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = if (product.stock <= 0) {
+                        "Stok \"${product.name}\" saat ini habis (0). Apakah Anda ingin menambah stok sekarang?"
+                    } else {
+                        "Stok \"${product.name}\" tersisa ${product.stock}, sedangkan jumlah transaksi membutuhkan lebih banyak. Ingin menambah stok sekarang?"
+                    },
+                    style = MaterialTheme.typography.bodyMedium
+                )
+
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(listOf(5, 10, 20, 50)) { preset ->
+                        FilterChip(
+                            selected = addQty == preset,
+                            onClick = { addQtyText = preset.toString() },
+                            label = { Text("+$preset", fontWeight = FontWeight.SemiBold) },
+                            shape = RoundedCornerShape(10.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = Color.White
+                            )
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = addQtyText,
+                    onValueChange = { addQtyText = it.filter { c -> c.isDigit() } },
+                    label = { Text("Jumlah Tambah Stok") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    supportingText = {
+                        Text("Stok baru akan menjadi: ${product.stock + addQty}")
+                    }
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirmAddStock(addQty) },
+                enabled = addQty >= neededMin
+            ) {
+                Text(
+                    text = if (prompt.addOneToCartAfterRestock) "Tambah Stok & Masuk Kasir" else "Tambah Stok",
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Batal")
+            }
+        }
+    )
 }
 
 @Composable

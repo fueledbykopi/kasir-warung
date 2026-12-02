@@ -3,7 +3,6 @@ package com.kasirwarung.pos.service
 import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
-import com.kasirwarung.pos.AppConfig
 import com.kasirwarung.pos.BuildConfig
 import com.kasirwarung.pos.data.db.KasirDatabase
 import com.kasirwarung.pos.data.db.entity.KasbonEntity
@@ -24,17 +23,52 @@ import java.nio.charset.StandardCharsets
 data class RestoreSummary(
     val productCount: Int,
     val transactionCount: Int,
-    val kasbonCount: Int
+    val kasbonCount: Int,
+    val restoredStoreProfile: StoreProfile? = null
 )
 
 /**
- * Mengelola Export CSV (Excel-friendly dengan UTF-8 BOM) serta Backup & Restore JSON mandiri
- * menggunakan Android Storage Access Framework (SAF) tanpa server cloud.
+ * Mengelola Export Excel (.xlsx asli multi-sheet), Export CSV (UTF-8 BOM),
+ * serta Backup & Restore JSON mandiri yang kompatibel mundur (v1.0+) via Android SAF.
  */
 class DataTransferManager(
     private val context: Context,
     private val database: KasirDatabase
 ) {
+    suspend fun exportExcelXlsx(
+        uri: Uri,
+        storeProfile: StoreProfile
+    ): Result<RestoreSummary> = withContext(Dispatchers.IO) {
+        try {
+            val products = database.productDao().getAllOnce()
+            val transactions = database.transactionDao().getAllWithItemsOnce()
+            val kasbons = database.kasbonDao().getAllOnce()
+
+            val outputStream = context.contentResolver.openOutputStream(uri)
+                ?: return@withContext Result.failure(IllegalStateException("Gagal membuka file tujuan"))
+
+            outputStream.use { stream ->
+                ExcelWorkbookWriter.writeWorkbook(
+                    outputStream = stream,
+                    store = storeProfile,
+                    products = products,
+                    transactions = transactions,
+                    kasbonList = kasbons
+                )
+            }
+
+            Result.success(
+                RestoreSummary(
+                    productCount = products.size,
+                    transactionCount = transactions.size,
+                    kasbonCount = kasbons.size
+                )
+            )
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun exportTransactionsCsv(uri: Uri): Result<Int> = withContext(Dispatchers.IO) {
         try {
             val transactions = database.transactionDao().getAllWithItemsOnce()
@@ -220,16 +254,23 @@ class DataTransferManager(
         }
     }
 
+    /**
+     * Memulihkan data dari file backup .json secara atomik dan kompatibel penuh
+     * dengan format backup versi sebelumnya (v1.0.0, v1.1.0, dst.).
+     */
     suspend fun importBackupJson(uri: Uri): Result<RestoreSummary> = withContext(Dispatchers.IO) {
         try {
             val inputStream = context.contentResolver.openInputStream(uri)
                 ?: return@withContext Result.failure(IllegalStateException("Gagal membaca file backup"))
             val rawJson = inputStream.use { stream ->
                 BufferedReader(InputStreamReader(stream, StandardCharsets.UTF_8)).use { it.readText() }
-            }
+            }.removePrefix("\uFEFF").trim()
 
             val root = JSONObject(rawJson)
-            if (!root.has("backupVersion") || !root.has("products")) {
+            val hasAnyRecognizedTable = root.has("products") ||
+                root.has("transactions") ||
+                root.has("kasbon")
+            if (!hasAnyRecognizedTable) {
                 return@withContext Result.failure(
                     IllegalArgumentException("Format file backup tidak valid untuk Kasir Warung.")
                 )
@@ -237,11 +278,17 @@ class DataTransferManager(
 
             val products = parseProducts(root.optJSONArray("products"))
             val transactions = parseTransactions(root.optJSONArray("transactions"))
+            val validTxIds = transactions.map { it.id }.toSet()
             val txItems = parseTransactionItems(root.optJSONArray("transactionItems"))
+                .filter { it.transactionId in validTxIds }
             val kasbons = parseKasbon(root.optJSONArray("kasbon"))
+            val validKasbonIds = kasbons.map { it.id }.toSet()
             val kasbonPayments = parseKasbonPayments(root.optJSONArray("kasbonPayments"))
+                .filter { it.kasbonId in validKasbonIds }
 
-            // Restore secara atomik agar data tidak korup jika terjadi error
+            val restoredProfile = parseStoreProfileOrNull(root)
+
+            // Restore secara atomik agar data tidak pernah korup jika terjadi error
             database.withTransaction {
                 database.kasbonDao().deleteAllKasbon()
                 database.transactionDao().deleteAllTransactions()
@@ -258,7 +305,8 @@ class DataTransferManager(
                 RestoreSummary(
                     productCount = products.size,
                     transactionCount = transactions.size,
-                    kasbonCount = kasbons.size
+                    kasbonCount = kasbons.size,
+                    restoredStoreProfile = restoredProfile
                 )
             )
         } catch (e: Exception) {
@@ -266,37 +314,55 @@ class DataTransferManager(
         }
     }
 
+    private fun parseStoreProfileOrNull(root: JSONObject): StoreProfile? {
+        val name = root.optString("storeName", "").trim()
+        if (name.isEmpty()) return null
+        val defaults = StoreProfile()
+        return StoreProfile(
+            name = name,
+            address = if (root.has("storeAddress")) root.optString("storeAddress", "") else defaults.address,
+            phone = if (root.has("storePhone")) root.optString("storePhone", "") else defaults.phone,
+            receiptFooter = if (root.has("receiptFooter")) {
+                root.optString("receiptFooter", defaults.receiptFooter).ifBlank { defaults.receiptFooter }
+            } else {
+                defaults.receiptFooter
+            }
+        )
+    }
+
     private fun parseProducts(array: JSONArray?): List<ProductEntity> {
         if (array == null) return emptyList()
+        val now = System.currentTimeMillis()
         return List(array.length()) { i ->
             val o = array.getJSONObject(i)
             ProductEntity(
                 id = o.optLong("id", 0L),
-                name = o.getString("name"),
+                name = o.optString("name", "Produk").trim().ifEmpty { "Produk" },
                 barcode = o.optString("barcode", ""),
-                category = o.optString("category", "Lainnya"),
+                category = o.optString("category", "Lainnya").ifBlank { "Lainnya" },
                 capitalPrice = o.optLong("capitalPrice", 0L),
                 sellingPrice = o.optLong("sellingPrice", 0L),
                 stock = o.optInt("stock", 0),
-                createdAt = o.optLong("createdAt", System.currentTimeMillis()),
-                updatedAt = o.optLong("updatedAt", System.currentTimeMillis())
+                createdAt = o.optLong("createdAt", now),
+                updatedAt = o.optLong("updatedAt", now)
             )
         }
     }
 
     private fun parseTransactions(array: JSONArray?): List<TransactionEntity> {
         if (array == null) return emptyList()
+        val now = System.currentTimeMillis()
         return List(array.length()) { i ->
             val o = array.getJSONObject(i)
             TransactionEntity(
                 id = o.optLong("id", 0L),
                 receiptNumber = o.optString("receiptNumber", ""),
-                timestamp = o.optLong("timestamp", System.currentTimeMillis()),
+                timestamp = o.optLong("timestamp", now),
                 totalAmount = o.optLong("totalAmount", 0L),
                 totalCost = o.optLong("totalCost", 0L),
                 paidAmount = o.optLong("paidAmount", 0L),
                 changeAmount = o.optLong("changeAmount", 0L),
-                paymentMethod = o.optString("paymentMethod", "TUNAI"),
+                paymentMethod = o.optString("paymentMethod", "TUNAI").ifBlank { "TUNAI" },
                 customerName = o.optString("customerName", ""),
                 customerPhone = o.optString("customerPhone", "")
             )
@@ -310,10 +376,10 @@ class DataTransferManager(
             val productId = if (o.isNull("productId")) null else o.optLong("productId")
             TransactionItemEntity(
                 id = o.optLong("id", 0L),
-                transactionId = o.getLong("transactionId"),
+                transactionId = o.optLong("transactionId", 0L),
                 productId = productId,
-                productName = o.getString("productName"),
-                quantity = o.optInt("quantity", 1),
+                productName = o.optString("productName", "Barang"),
+                quantity = o.optInt("quantity", 1).coerceAtLeast(1),
                 capitalPrice = o.optLong("capitalPrice", 0L),
                 sellingPrice = o.optLong("sellingPrice", 0L),
                 subtotal = o.optLong("subtotal", 0L)
@@ -323,19 +389,20 @@ class DataTransferManager(
 
     private fun parseKasbon(array: JSONArray?): List<KasbonEntity> {
         if (array == null) return emptyList()
+        val now = System.currentTimeMillis()
         return List(array.length()) { i ->
             val o = array.getJSONObject(i)
             val txId = if (o.isNull("transactionId")) null else o.optLong("transactionId")
             KasbonEntity(
                 id = o.optLong("id", 0L),
                 transactionId = txId,
-                customerName = o.getString("customerName"),
+                customerName = o.optString("customerName", "Pelanggan").ifBlank { "Pelanggan" },
                 customerPhone = o.optString("customerPhone", ""),
                 totalDebt = o.optLong("totalDebt", 0L),
                 paidAmount = o.optLong("paidAmount", 0L),
                 note = o.optString("note", ""),
-                createdAt = o.optLong("createdAt", System.currentTimeMillis()),
-                updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
+                createdAt = o.optLong("createdAt", now),
+                updatedAt = o.optLong("updatedAt", now),
                 isSettled = o.optBoolean("isSettled", false)
             )
         }
@@ -343,13 +410,14 @@ class DataTransferManager(
 
     private fun parseKasbonPayments(array: JSONArray?): List<KasbonPaymentEntity> {
         if (array == null) return emptyList()
+        val now = System.currentTimeMillis()
         return List(array.length()) { i ->
             val o = array.getJSONObject(i)
             KasbonPaymentEntity(
                 id = o.optLong("id", 0L),
-                kasbonId = o.getLong("kasbonId"),
+                kasbonId = o.optLong("kasbonId", 0L),
                 amount = o.optLong("amount", 0L),
-                paidAt = o.optLong("paidAt", System.currentTimeMillis()),
+                paidAt = o.optLong("paidAt", now),
                 note = o.optString("note", "")
             )
         }

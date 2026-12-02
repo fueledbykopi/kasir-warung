@@ -15,6 +15,7 @@ import com.kasirwarung.pos.service.AppThemeStyle
 import com.kasirwarung.pos.service.AppUpdateInfo
 import com.kasirwarung.pos.service.BluetoothPrinterDevice
 import com.kasirwarung.pos.service.PrinterConfig
+import com.kasirwarung.pos.service.ProductLayoutMode
 import com.kasirwarung.pos.service.StoreProfile
 import com.kasirwarung.pos.service.UpdateCheckResult
 import com.kasirwarung.pos.service.UpdateChecker
@@ -32,6 +33,12 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+data class StockShortagePrompt(
+    val product: ProductEntity,
+    val currentCartQty: Int,
+    val addOneToCartAfterRestock: Boolean = true
+)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PosViewModel(
@@ -72,19 +79,25 @@ class PosViewModel(
         repository.observeTopSellingAllTime()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // --- Store Identity, Theme & Quick Tour State ---
+    // --- Store Identity, Theme, Layout & Quick Tour State ---
     private val _storeProfile = MutableStateFlow(storeSettings.getStoreProfile())
     val storeProfile: StateFlow<StoreProfile> = _storeProfile.asStateFlow()
 
     private val _themeStyle = MutableStateFlow(storeSettings.getThemeStyle())
     val themeStyle: StateFlow<AppThemeStyle> = _themeStyle.asStateFlow()
 
+    private val _productLayoutMode = MutableStateFlow(storeSettings.getProductLayoutMode())
+    val productLayoutMode: StateFlow<ProductLayoutMode> = _productLayoutMode.asStateFlow()
+
     private val _showQuickTour = MutableStateFlow(!storeSettings.isQuickTourCompleted())
     val showQuickTour: StateFlow<Boolean> = _showQuickTour.asStateFlow()
 
-    // --- Cart State ---
+    // --- Cart & Stock Shortage State ---
     private val _cartQuantities = MutableStateFlow<Map<Long, Int>>(emptyMap())
     val cartQuantities: StateFlow<Map<Long, Int>> = _cartQuantities.asStateFlow()
+
+    private val _stockShortagePrompt = MutableStateFlow<StockShortagePrompt?>(null)
+    val stockShortagePrompt: StateFlow<StockShortagePrompt?> = _stockShortagePrompt.asStateFlow()
 
     val cartItems: StateFlow<List<CartItem>> = combine(products, _cartQuantities) { list, qtyMap ->
         val productById = list.associateBy { it.id }
@@ -135,7 +148,7 @@ class PosViewModel(
         }
     }
 
-    // --- Quick Tour, Store Profile & Theme ---
+    // --- Quick Tour, Store Profile, Theme & Layout ---
 
     fun finishQuickTour() {
         storeSettings.setQuickTourCompleted(true)
@@ -162,12 +175,48 @@ class PosViewModel(
         _themeStyle.value = style
     }
 
-    // --- POS Cart Actions ---
+    fun setProductLayoutMode(mode: ProductLayoutMode) {
+        storeSettings.saveProductLayoutMode(mode)
+        _productLayoutMode.value = mode
+    }
+
+    // --- POS Cart & Stock Guard Actions ---
 
     fun addToCart(product: ProductEntity) {
+        val currentQty = _cartQuantities.value[product.id] ?: 0
+        if (product.stock <= 0 || currentQty + 1 > product.stock) {
+            _stockShortagePrompt.value = StockShortagePrompt(
+                product = product,
+                currentCartQty = currentQty,
+                addOneToCartAfterRestock = true
+            )
+            return
+        }
         _cartQuantities.update { current ->
-            val currentQty = current[product.id] ?: 0
             current + (product.id to (currentQty + 1))
+        }
+    }
+
+    fun dismissStockShortagePrompt() {
+        _stockShortagePrompt.value = null
+    }
+
+    fun confirmAddStock(productId: Long, addedQuantity: Int, addOneToCart: Boolean) {
+        if (addedQuantity <= 0) return
+        viewModelScope.launch {
+            try {
+                repository.addProductStock(productId, addedQuantity)
+                if (addOneToCart) {
+                    _cartQuantities.update { current ->
+                        val currentQty = current[productId] ?: 0
+                        current + (productId to (currentQty + 1))
+                    }
+                }
+                _stockShortagePrompt.value = null
+                notify("Stok berhasil ditambah +$addedQuantity")
+            } catch (e: Exception) {
+                notify("Gagal menambah stok: ${e.localizedMessage ?: "Error"}")
+            }
         }
     }
 
@@ -194,8 +243,17 @@ class PosViewModel(
         viewModelScope.launch {
             val found = repository.findProductByBarcode(barcode)
             if (found != null) {
-                addToCart(found)
-                notify("Ditambahkan: ${found.name}")
+                val currentQty = _cartQuantities.value[found.id] ?: 0
+                if (found.stock <= 0 || currentQty + 1 > found.stock) {
+                    _stockShortagePrompt.value = StockShortagePrompt(
+                        product = found,
+                        currentCartQty = currentQty,
+                        addOneToCartAfterRestock = true
+                    )
+                } else {
+                    addToCart(found)
+                    notify("Ditambahkan: ${found.name}")
+                }
             } else {
                 notify("Barcode $barcode belum terdaftar di Produk")
             }
@@ -215,6 +273,18 @@ class PosViewModel(
             notify("Keranjang belanja masih kosong")
             return
         }
+
+        // Validasi ulang stok tepat sebelum transaksi diselesaikan
+        val shortageItem = currentItems.firstOrNull { it.quantity > it.product.stock }
+        if (shortageItem != null) {
+            _stockShortagePrompt.value = StockShortagePrompt(
+                product = shortageItem.product,
+                currentCartQty = shortageItem.quantity,
+                addOneToCartAfterRestock = false
+            )
+            return
+        }
+
         refreshTodayDate()
         viewModelScope.launch {
             _isBusy.value = true
@@ -384,7 +454,23 @@ class PosViewModel(
         }
     }
 
-    // --- Export CSV & JSON Backup / Restore ---
+    // --- Export Excel (.xlsx), CSV & JSON Backup / Restore ---
+
+    fun exportExcelXlsx(uri: Uri) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = dataTransferManager.exportExcelXlsx(uri, _storeProfile.value)
+            _isBusy.value = false
+            result.onSuccess { summary ->
+                notify(
+                    "File Excel (.xlsx) tersimpan (${summary.transactionCount} transaksi, " +
+                        "${summary.productCount} produk, ${summary.kasbonCount} kasbon)"
+                )
+            }.onFailure { err ->
+                notify("Export Excel gagal: ${err.message ?: "Error"}")
+            }
+        }
+    }
 
     fun exportTransactionsCsv(uri: Uri) {
         viewModelScope.launch {
@@ -415,17 +501,22 @@ class PosViewModel(
         }
     }
 
-    fun restoreDataJson(uri: Uri) {
+    fun restoreDataJson(uri: Uri, onRestored: () -> Unit = {}) {
         viewModelScope.launch {
             _isBusy.value = true
             val result = dataTransferManager.importBackupJson(uri)
             _isBusy.value = false
             result.onSuccess { summary ->
                 clearCart()
+                summary.restoredStoreProfile?.let { restoredProfile ->
+                    storeSettings.saveStoreProfile(restoredProfile)
+                    _storeProfile.value = storeSettings.getStoreProfile()
+                }
                 notify(
                     "Restore berhasil (${summary.productCount} produk, " +
                         "${summary.transactionCount} transaksi, ${summary.kasbonCount} kasbon)"
                 )
+                onRestored()
             }.onFailure { err ->
                 notify("Restore gagal: ${err.message ?: "File tidak valid"}")
             }

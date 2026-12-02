@@ -45,6 +45,11 @@ interface ProductDao {
     )
     suspend fun decrementStock(productId: Long, quantity: Int, updatedAt: Long)
 
+    @Query(
+        "UPDATE products SET stock = stock + :addedQuantity, updatedAt = :updatedAt WHERE id = :productId"
+    )
+    suspend fun addStock(productId: Long, addedQuantity: Int, updatedAt: Long)
+
     @Query("DELETE FROM products")
     suspend fun deleteAll()
 }

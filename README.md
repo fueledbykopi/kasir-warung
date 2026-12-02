@@ -1,25 +1,25 @@
 # Kasir Warung — Offline-First Android POS Master Template
 
-Aplikasi kasir Android 100% **offline-first** yang ringan, cepat, dan siap rebranding (white-label) untuk warung, toko kelontong, dan UMKM Indonesia. Dibangun dengan **Kotlin**, **Jetpack Compose (Material 3)**, **Room Database**, **CameraX + ML Kit**, dan **ESC/POS Bluetooth Thermal 58mm & 80mm**.
+Aplikasi kasir Android 100% **offline-first** yang ringan, cepat, andal dipakai jangka panjang, dan siap rebranding (white-label) untuk warung, toko kelontong, dan UMKM Indonesia. Dibangun dengan **Kotlin**, **Jetpack Compose (Material 3)**, **Room Database**, **CameraX + ML Kit**, **Export Excel (.xlsx)**, dan **ESC/POS Bluetooth Thermal 58mm & 80mm**.
 
-## Fitur Utama (v1.1.0)
-- **Tur Cepat (Quick Tour) & Panduan Penggunaan (User Manual)**: Pengenalan singkat saat pertama kali dibuka plus panduan lengkap langkah demi langkah di dalam aplikasi.
-- **Identitas Toko Dapat Diedit Langsung + White-Label (`AppConfig.kt`)**: Ubah Nama Toko, Alamat, No. HP/WA, dan Footer Struk langsung dari menu Pengaturan (atau ubah default di `AppConfig.kt`).
-- **Pilihan Tema Ala iOS Terbaru**: **iOS Light** (default), **Frosted Blur**, **Liquid Glass**, dan **iOS Dark** — tetap ringan 60fps di HP RAM 2GB–3GB.
-- **Kasir Bersih & Opsi Batal Cepat**: Layar Kasir pertama kali langsung menampilkan tombol **Tambah Produk Pertama** (plus opsi demo opsional), dan setiap produk di keranjang dilengkapi tombol **Batal** langsung pada kartu.
-- **Dukungan Printer Thermal Bluetooth Luas (58mm & 80mm)**: Koneksi 3-lapis (Secure SPP, Insecure SPP, RFCOMM Channel 1) & pengiriman bertahap (chunked) untuk printer populer: **RPP02N, Eppos, Panda, VSC, ZJiang, Xprinter, Goojprt, Blueprint, Kassen, Iware, Bellav, Gprinter, Codesoft**, plus opsi Auto-Cut & Cash Drawer.
-- **Buku Kasbon + Tagih WhatsApp**: Catat hutang, `Cicil`, `Lunas`, dan `Tagih WA` dengan pesan sopan otomatis menggunakan nama toko terbaru.
-- **Laporan 1 Layar, Export CSV & Backup Mandiri (.json)**: `Omzet Hari Ini`, `Estimasi Untung`, `Total Transaksi`, `5 Barang Terlaris`, Export Excel `.csv`, serta Backup & Restore `.json` via SAF.
-- **Kompatibel Android 7–15 (termasuk Android 9)**: `minSdk = 24`, `targetSdk = 35`, ikon PNG multi-densitas, `extractNativeLibs = true`, `useLegacyPackaging = true`, dan APK Release bertanda tangan v1 + v2.
+## Fitur Utama (v1.2.0)
+- **Kompatibel Android 10 hingga Terbaru (API 29–35)**: Release APK bertanda tangan v1/v2/v3, berukuran ringan (~6,3 MB), langsung siap dikirim via WhatsApp.
+- **Tur Cepat + Restore Data Pertama Kali**: Saat pertama kali dibuka, tampil **Tur Cepat (Quick Tour)** dengan tombol langsung **"Pulihkan Data Backup (.json)"** yang kompatibel mundur dengan seluruh file `.json` dari versi sebelumnya.
+- **Panduan Penggunaan Lengkap (User Manual)**: Tersedia di ikon `?` kanan atas & menu Pengaturan.
+- **Menu Produk Multi-Tampilan**: 3 layout yang bisa diganti instan (**Daftar**, **Grid 2 Kolom**, dan **Ringkas**).
+- **Peringatan Stok Habis / Kurang + Restok Instan**: Saat transaksi melebihi stok, aplikasi otomatis memberi peringatan dan menawarkan penambahan stok langsung (`+5`, `+10`, `+20`, `+50`, atau manual).
+- **Kasir Bersih & Opsi Batal Cepat**: Layar Kasir awal menampilkan tombol **Tambah Produk Pertama** + **Restore Data Backup (.json)**, dan setiap barang di keranjang memiliki tombol **Batal** 1-ketuk.
+- **Export Excel Asli (.xlsx) & CSV**: Menghasilkan file Microsoft Excel `.xlsx` 4 sheet (**Ringkasan**, **Riwayat Transaksi**, **Daftar Produk**, **Buku Kasbon**) tanpa server.
+- **Identitas Toko Dapat Diedit + Tema Ala iOS Terbaru**: **iOS Light** (default), **Frosted Blur**, **Liquid Glass**, dan **iOS Dark**.
+- **Printer Thermal Bluetooth Multi-Merek (58mm & 80mm)**: Koneksi 3-lapis + chunked write untuk RPP02N, Eppos, Panda, VSC, ZJiang, Xprinter, Goojprt, Blueprint, Kassen, Iware, Bellav, Gprinter, dan Codesoft.
+- **Zero Data Loss & Reliable Selamanya**: Room Database `exportSchema = true` + `DatabaseMigrations.kt` (tanpa destructive migration), auto-refresh tanggal harian saat aplikasi kembali dibuka (`ON_RESUME`), serta backup/restore atomik.
 
-## GitHub Actions Release-Only CI/CD
-Workflow [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml) hanya membangun **Release APK bertanda tangan** (`KasirWarung-release.apk`) tanpa build Debug.
-
-Untuk menjaga tanda tangan (signature) tetap sama pada setiap rilis update (agar update langsung menimpa tanpa uninstall), simpan 4 secrets berikut di **Settings → Secrets and variables → Actions**:
-- `SIGNING_KEY` (base64 dari file `.jks`)
-- `KEY_ALIAS`
-- `KEY_PASSWORD`
-- `KEYSTORE_PASSWORD`
+## Build White-Label 1-Klik via GitHub Actions
+Selain push biasa ke `main`, Anda dapat membuka tab **Actions → Build Kasir Warung Release APK → Run workflow** lalu mengisi langsung:
+- `store_name`, `store_address`, `store_phone`
+- `primary_color_hex` (misal `0xFF007AFF` biru, `0xFF248A3D` hijau, `0xFFE11D48` merah)
+- `application_id` unik klien (misal `com.kasir.warungbuani`)
+- `update_json_url` Cloudflare Pages (opsional)
 
 ---
-*dibuat dengan cinta vibecodingmom.ai*
+*Dibuat dengan cinta oleh CodingMom.ai*

@@ -11,13 +11,13 @@ android {
 
     defaultConfig {
         applicationId = "com.kasirwarung.pos"
-        minSdk = 24
+        minSdk = 29
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
 
         ndk {
-            // Cakup 100% HP Android 7–15 (32-bit & 64-bit ARM) dan perkecil ukuran APK
+            // Cakup 100% HP Android 10–15+ (32-bit & 64-bit ARM) dan perkecil ukuran APK
             abiFilters += listOf("armeabi-v7a", "arm64-v8a")
         }
 
@@ -41,6 +41,7 @@ android {
                     ?: project.findProperty("KEY_PASSWORD")?.toString()
                 enableV1Signing = true
                 enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }

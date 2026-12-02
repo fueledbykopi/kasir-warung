@@ -17,6 +17,12 @@ enum class AppThemeStyle(val displayName: String, val subtitle: String) {
     IOS_DARK("iOS Dark", "Mode gelap nyaman di ruangan redup")
 }
 
+enum class ProductLayoutMode(val label: String) {
+    LIST("Daftar"),
+    GRID("Grid"),
+    COMPACT("Ringkas")
+}
+
 class StoreSettingsManager(
     private val prefs: SharedPreferences
 ) {
@@ -64,6 +70,15 @@ class StoreSettingsManager(
         prefs.edit().putBoolean(KEY_QUICK_TOUR_DONE, completed).apply()
     }
 
+    fun getProductLayoutMode(): ProductLayoutMode {
+        val raw = prefs.getString(KEY_PRODUCT_LAYOUT, ProductLayoutMode.LIST.name)
+        return ProductLayoutMode.entries.firstOrNull { it.name == raw } ?: ProductLayoutMode.LIST
+    }
+
+    fun saveProductLayoutMode(mode: ProductLayoutMode) {
+        prefs.edit().putString(KEY_PRODUCT_LAYOUT, mode.name).apply()
+    }
+
     companion object {
         private const val KEY_STORE_NAME = "store_name_override"
         private const val KEY_STORE_ADDRESS = "store_address_override"
@@ -71,5 +86,6 @@ class StoreSettingsManager(
         private const val KEY_RECEIPT_FOOTER = "receipt_footer_override"
         private const val KEY_THEME_STYLE = "app_theme_style"
         private const val KEY_QUICK_TOUR_DONE = "quick_tour_completed_v1"
+        private const val KEY_PRODUCT_LAYOUT = "product_layout_mode"
     }
 }

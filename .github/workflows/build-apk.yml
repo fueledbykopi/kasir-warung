@@ -6,6 +6,31 @@ on:
       - main
       - 'release/*'
   workflow_dispatch:
+    inputs:
+      store_name:
+        description: 'Nama Warung (opsional untuk Paket Brand Sendiri)'
+        required: false
+        default: ''
+      store_address:
+        description: 'Alamat Warung (opsional)'
+        required: false
+        default: ''
+      store_phone:
+        description: 'No. WA Warung (opsional)'
+        required: false
+        default: ''
+      primary_color_hex:
+        description: 'Warna Tema ARGB Hex (contoh: 0xFF007AFF biru, 0xFF248A3D hijau, 0xFFE11D48 merah)'
+        required: false
+        default: ''
+      application_id:
+        description: 'Application ID unik klien (contoh: com.kasir.warungbuani)'
+        required: false
+        default: ''
+      update_json_url:
+        description: 'URL version.json Cloudflare (opsional)'
+        required: false
+        default: ''
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -19,6 +44,62 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Apply White-Label Overrides (if provided via workflow_dispatch)
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          INPUT_STORE_NAME: ${{ inputs.store_name }}
+          INPUT_STORE_ADDRESS: ${{ inputs.store_address }}
+          INPUT_STORE_PHONE: ${{ inputs.store_phone }}
+          INPUT_PRIMARY_COLOR_HEX: ${{ inputs.primary_color_hex }}
+          INPUT_APPLICATION_ID: ${{ inputs.application_id }}
+          INPUT_UPDATE_JSON_URL: ${{ inputs.update_json_url }}
+        run: |
+          python3 - << 'PY'
+          import os, re, xml.sax.saxutils as sax
+
+          def esc_kt(s):
+              return s.replace("\\", "\\\\").replace('"', '\\"')
+
+          cfg_path = "app/src/main/java/com/kasirwarung/pos/AppConfig.kt"
+          cfg = open(cfg_path, encoding="utf-8").read()
+
+          store_name = os.environ.get("INPUT_STORE_NAME", "").strip()
+          store_addr = os.environ.get("INPUT_STORE_ADDRESS", "").strip()
+          store_phone = os.environ.get("INPUT_STORE_PHONE", "").strip()
+          color_hex = os.environ.get("INPUT_PRIMARY_COLOR_HEX", "").strip()
+          app_id = os.environ.get("INPUT_APPLICATION_ID", "").strip()
+          update_url = os.environ.get("INPUT_UPDATE_JSON_URL", "").strip()
+
+          if store_name:
+              cfg = re.sub(r'const val STORE_NAME: String = ".*"', f'const val STORE_NAME: String = "{esc_kt(store_name)}"', cfg)
+              strings_path = "app/src/main/res/values/strings.xml"
+              st = open(strings_path, encoding="utf-8").read()
+              st = re.sub(r'<string name="app_name">.*?</string>', f'<string name="app_name">{sax.escape(store_name)}</string>', st)
+              open(strings_path, "w", encoding="utf-8").write(st)
+
+          if store_addr:
+              cfg = re.sub(r'const val STORE_ADDRESS: String = ".*"', f'const val STORE_ADDRESS: String = "{esc_kt(store_addr)}"', cfg)
+
+          if store_phone:
+              cfg = re.sub(r'const val STORE_PHONE: String = ".*"', f'const val STORE_PHONE: String = "{esc_kt(store_phone)}"', cfg)
+
+          if re.fullmatch(r'0x[0-9A-Fa-f]{8}', color_hex):
+              cfg = re.sub(r'const val PRIMARY_COLOR_HEX: Long = 0x[0-9A-Fa-f]{8}', f'const val PRIMARY_COLOR_HEX: Long = {color_hex}', cfg)
+
+          if update_url:
+              cfg = re.sub(r'const val UPDATE_JSON_URL: String = ".*"', f'const val UPDATE_JSON_URL: String = "{esc_kt(update_url)}"', cfg)
+
+          open(cfg_path, "w", encoding="utf-8").write(cfg)
+
+          if re.fullmatch(r'[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+', app_id):
+              gradle_path = "app/build.gradle.kts"
+              gr = open(gradle_path, encoding="utf-8").read()
+              gr = re.sub(r'applicationId = "[^"]+"', f'applicationId = "{app_id}"', gr)
+              open(gradle_path, "w", encoding="utf-8").write(gr)
+
+          print("White-label override step complete.")
+          PY
 
       - name: Set up Java 17 (Zulu) with Gradle cache
         uses: actions/setup-java@v4
@@ -56,7 +137,7 @@ jobs:
             echo "$SIGNING_KEY" | base64 --decode > "$KEYSTORE_PATH"
             export KEYSTORE_FILE="$KEYSTORE_PATH"
           else
-            echo "Signing secrets not set — generating signed Release keystore so APK installs cleanly on Android 7–15..."
+            echo "Signing secrets not set — generating signed Release keystore so APK installs cleanly on Android 10–15..."
             export KEYSTORE_FILE="$KEYSTORE_PATH"
             export KEY_ALIAS="kasirwarung"
             export KEY_PASSWORD="KasirWarungRelease2026!"
@@ -69,7 +150,7 @@ jobs:
               -keyalg RSA \
               -keysize 2048 \
               -validity 10000 \
-              -dname "CN=Kasir Warung, OU=POS, O=VibeCodingMom, L=Bengkulu, ST=Bengkulu, C=ID"
+              -dname "CN=Kasir Warung, OU=POS, O=CodingMom.ai, L=Bengkulu, ST=Bengkulu, C=ID"
           fi
 
           ./gradlew assembleRelease --no-daemon --stacktrace

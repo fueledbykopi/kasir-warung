@@ -49,6 +49,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,6 +66,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kasirwarung.pos.data.db.entity.TransactionWithItems
@@ -79,6 +83,7 @@ import com.kasirwarung.pos.ui.screens.LaporanScreen
 import com.kasirwarung.pos.ui.screens.ProductEditorBottomSheet
 import com.kasirwarung.pos.ui.screens.ProdukScreen
 import com.kasirwarung.pos.ui.screens.SettingsScreen
+import com.kasirwarung.pos.ui.screens.StockShortageDialog
 import com.kasirwarung.pos.ui.screens.UserManualScreen
 import com.kasirwarung.pos.ui.theme.AmbientThemeBackground
 import com.kasirwarung.pos.ui.theme.KasirWarungTheme
@@ -140,13 +145,39 @@ private fun KasirWarungRoot(viewModel: PosViewModel) {
     val printerConfig by viewModel.printerConfig.collectAsStateWithLifecycle()
     val storeProfile by viewModel.storeProfile.collectAsStateWithLifecycle()
     val themeStyle by viewModel.themeStyle.collectAsStateWithLifecycle()
+    val productLayoutMode by viewModel.productLayoutMode.collectAsStateWithLifecycle()
     val showQuickTour by viewModel.showQuickTour.collectAsStateWithLifecycle()
+    val stockShortagePrompt by viewModel.stockShortagePrompt.collectAsStateWithLifecycle()
     val isPrinting by viewModel.isPrinting.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
     val availableUpdate by viewModel.availableUpdate.collectAsStateWithLifecycle()
     val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsStateWithLifecycle()
 
     val activeKasbonCount = remember(kasbonList) { kasbonList.count { !it.isSettled } }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    // Segarkan batas tanggal "Hari Ini" setiap kali aplikasi dibuka kembali (reliable jangka panjang)
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshTodayDate()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    val onboardingRestoreLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.restoreDataJson(uri) {
+                viewModel.finishQuickTour()
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.messages.collect { message ->
@@ -302,6 +333,9 @@ private fun KasirWarungRoot(viewModel: PosViewModel) {
                             onClearCart = { viewModel.clearCart() },
                             onBarcodeScanned = { viewModel.handlePosBarcodeScan(it) },
                             onAddFirstProduct = { showAddFirstProductSheet = true },
+                            onRequestRestoreBackup = {
+                                onboardingRestoreLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                            },
                             onLoadDemoProducts = { viewModel.loadDemoProducts() },
                             onCheckout = { method, paid, name, phone, note, onDone ->
                                 viewModel.completeCheckout(method, paid, name, phone, note, onDone)
@@ -310,6 +344,8 @@ private fun KasirWarungRoot(viewModel: PosViewModel) {
 
                         MainTab.PRODUK -> ProdukScreen(
                             products = products,
+                            layoutMode = productLayoutMode,
+                            onChangeLayoutMode = { viewModel.setProductLayoutMode(it) },
                             onSaveProduct = { entity, onDone -> viewModel.saveProduct(entity, onDone) },
                             onDeleteProduct = { viewModel.deleteProduct(it) }
                         )
@@ -334,6 +370,7 @@ private fun KasirWarungRoot(viewModel: PosViewModel) {
                             topSellingToday = topSellingToday,
                             topSellingAllTime = topSellingAllTime,
                             isBusy = isBusy,
+                            onExportExcel = { viewModel.exportExcelXlsx(it) },
                             onExportCsv = { viewModel.exportTransactionsCsv(it) },
                             onOpenTransactionReceipt = { viewModel.openReceiptPreview(it) }
                         )
@@ -356,11 +393,29 @@ private fun KasirWarungRoot(viewModel: PosViewModel) {
         )
     }
 
-    // First-Launch Quick Tour Dialog
+    // First-Launch Quick Tour Dialog (dengan opsi Restore Backup .json)
     if (showQuickTour) {
         QuickTourDialog(
             storeName = storeProfile.name,
+            onRequestRestoreBackup = {
+                onboardingRestoreLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+            },
             onFinish = { viewModel.finishQuickTour() }
+        )
+    }
+
+    // Stock Shortage / Out-of-Stock Quick Restock Dialog
+    stockShortagePrompt?.let { prompt ->
+        StockShortageDialog(
+            prompt = prompt,
+            onDismiss = { viewModel.dismissStockShortagePrompt() },
+            onConfirmAddStock = { addedQty ->
+                viewModel.confirmAddStock(
+                    productId = prompt.product.id,
+                    addedQuantity = addedQty,
+                    addOneToCart = prompt.addOneToCartAfterRestock
+                )
+            }
         )
     }
 

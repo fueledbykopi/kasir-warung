@@ -59,21 +59,20 @@ fun UserManualScreen(
             icon = Icons.Rounded.Inventory2,
             title = "2. Menambahkan & Mengelola Produk",
             steps = listOf(
-                "Saat pertama kali memakai aplikasi, ketuk tombol \"Tambah Produk Pertama\" di menu Kasir atau buka tab Produk.",
+                "Saat pertama kali memakai aplikasi, ketuk \"Tambah Produk Pertama\" di menu Kasir, atau tekan \"Restore Data Backup (.json)\" jika sudah punya backup dari versi/HP sebelumnya.",
                 "Masukkan Nama Produk, Barcode (bisa tekan ikon scan kamera), Kategori, Harga Modal, Harga Jual, dan Stok.",
-                "Harga Modal dipakai otomatis untuk menghitung Estimasi Untung harian Anda.",
+                "Di tab Produk tersedia 3 pilihan tampilan (Daftar, Grid, Ringkas) agar nyaman mengelola banyak barang.",
                 "Ketuk produk di tab Produk kapan saja untuk mengubah harga/stok atau menghapusnya."
             )
         ),
         ManualSection(
             icon = Icons.Rounded.PointOfSale,
-            title = "3. Transaksi Kasir & Membatalkan Barang",
+            title = "3. Transaksi Kasir, Cek Stok & Batal",
             steps = listOf(
                 "Ketuk produk pada layar Kasir (atau scan barcode) untuk memasukkan ke keranjang.",
+                "Jika stok barang habis atau jumlah transaksi melebihi stok, aplikasi otomatis memberi peringatan dan menawarkan tombol cepat untuk menambah stok.",
                 "Untuk mengurangi jumlah, tekan tombol (-). Untuk langsung membatalkan barang dari keranjang, tekan tombol \"Batal\" pada kartu produk.",
-                "Ketuk bar keranjang di bagian bawah untuk masuk layar Pembayaran.",
-                "Pilih mode Tunai (gunakan tombol cepat Uang Pas, 10rb–100rb atau ketik manual) atau mode Kasbon.",
-                "Setelah transaksi selesai, pilih \"Cetak Struk\" (Bluetooth) atau \"Kirim Struk (WA)\"."
+                "Ketuk bar keranjang di bawah untuk Pembayaran Tunai (tombol cepat Uang Pas, 10rb–100rb) atau Kasbon, lalu pilih \"Cetak Struk\" atau \"Kirim Struk (WA)\"."
             )
         ),
         ManualSection(
@@ -97,12 +96,12 @@ fun UserManualScreen(
         ),
         ManualSection(
             icon = Icons.Rounded.BarChart,
-            title = "6. Laporan, Export CSV & Backup Mandiri",
+            title = "6. Laporan, Export Excel (.xlsx) & Backup Mandiri",
             steps = listOf(
                 "Tab Laporan menampilkan Omzet Hari Ini, Estimasi Untung, Total Transaksi, dan 5 Barang Terlaris.",
                 "Ketuk salah satu Transaksi Terakhir untuk mencetak ulang atau mengirim ulang struk digitalnya.",
-                "Gunakan \"Export Riwayat (.csv)\" untuk membuka rekap di Excel/Google Sheets.",
-                "Lakukan \"Backup Data (.json)\" secara berkala di Pengaturan ke penyimpanan HP atau Google Drive agar data aman saat ganti HP."
+                "Gunakan \"Export Data ke Excel (.xlsx)\" untuk menyimpan laporan lengkap 4 sheet (Ringkasan, Transaksi, Produk, Kasbon) atau \"Export Riwayat (.csv)\".",
+                "Lakukan \"Backup Data (.json)\" secara berkala di Pengaturan. File .json selalu kompatibel dengan versi terbaru saat pindah HP."
             )
         ),
         ManualSection(

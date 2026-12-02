@@ -24,12 +24,14 @@ import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,6 +63,7 @@ fun LaporanScreen(
     topSellingToday: List<TopSellingProduct>,
     topSellingAllTime: List<TopSellingProduct>,
     isBusy: Boolean,
+    onExportExcel: (Uri) -> Unit,
     onExportCsv: (Uri) -> Unit,
     onOpenTransactionReceipt: (TransactionWithItems) -> Unit
 ) {
@@ -82,6 +85,16 @@ fun LaporanScreen(
     val todayKasbonCount = todayCount - todayCashCount
 
     val topProducts = if (topRangeIndex == 0) topSellingToday else topSellingAllTime
+
+    val excelExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
+    ) { uri ->
+        if (uri != null) {
+            onExportExcel(uri)
+        }
+    }
 
     val csvExportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
@@ -205,31 +218,49 @@ fun LaporanScreen(
             }
         }
 
-        // Export CSV Button (SAF)
+        // Export Excel (.xlsx) & CSV Buttons (SAF)
         item {
-            Button(
-                onClick = {
-                    val fileName = "laporan_kasir_${FormatUtils.formatFileTimestamp()}.csv"
-                    csvExportLauncher.launch(fileName)
-                },
-                enabled = !isBusy,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-            ) {
-                if (isBusy) {
-                    CircularProgressIndicator(
-                        color = Color.White,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text("Menyimpan CSV...")
-                } else {
-                    Icon(Icons.Rounded.Download, contentDescription = null)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        val fileName = "laporan_kasir_${FormatUtils.formatFileTimestamp()}.xlsx"
+                        excelExportLauncher.launch(fileName)
+                    },
+                    enabled = !isBusy,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                ) {
+                    if (isBusy) {
+                        CircularProgressIndicator(
+                            color = Color.White,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text("Menyiapkan File...")
+                    } else {
+                        Icon(Icons.Rounded.TableChart, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Export Data ke Excel (.xlsx)", fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        val fileName = "laporan_kasir_${FormatUtils.formatFileTimestamp()}.csv"
+                        csvExportLauncher.launch(fileName)
+                    },
+                    enabled = !isBusy,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                ) {
+                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Export Riwayat (.csv)", fontWeight = FontWeight.Bold)
+                    Text("Export Riwayat (.csv)", fontWeight = FontWeight.SemiBold)
                 }
             }
         }

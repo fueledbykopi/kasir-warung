@@ -54,6 +54,11 @@ class PosRepository(
         productDao.delete(product)
     }
 
+    suspend fun addProductStock(productId: Long, addedQuantity: Int) {
+        if (addedQuantity <= 0) return
+        productDao.addStock(productId, addedQuantity, System.currentTimeMillis())
+    }
+
     /**
      * Memuat 8 contoh produk warung Indonesia secara opsional (dipanggil atas permintaan pengguna).
      * Pada peluncuran pertama, menu Kasir tetap bersih agar pemilik toko bisa menambahkan produk pertamanya.
